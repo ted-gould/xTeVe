@@ -1281,6 +1281,7 @@ func API(w http.ResponseWriter, r *http.Request) {
 		response.URLXepg = System.ServerProtocol.XML + "://" + System.Domain + "/xmltv/xteve.xml"
 		response.OtelExporterType = os.Getenv("OTEL_EXPORTER_TYPE")
 		response.OtelExporterEndpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+		response.WebDAV = getWebDAVStatus()
 
 		Lock.RLock()
 		BufferInformation.Range(func(k, v any) bool {

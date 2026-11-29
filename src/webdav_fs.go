@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -245,15 +246,7 @@ func (fs *WebDAVFS) openOnDemandIndividualStream(ctx context.Context, hash, sub,
 	if err != nil {
 		return nil, os.ErrNotExist
 	}
-	modTime := getM3UModTime(hash)
-	return &webdavStream{
-		stream:    stream,
-		name:      filename,
-		ctx:       ctx,
-		modTime:   modTime,
-		targetURL: targetURL,
-		hash:      hash,
-	}, nil
+	return newWebDAVStream(ctx, hash, filename, targetURL, stream), nil
 }
 
 func (fs *WebDAVFS) openOnDemandSeriesStream(ctx context.Context, hash, sub, group, series, season, filename string) (webdav.File, error) {
@@ -264,15 +257,21 @@ func (fs *WebDAVFS) openOnDemandSeriesStream(ctx context.Context, hash, sub, gro
 	if err != nil {
 		return nil, os.ErrNotExist
 	}
-	modTime := getM3UModTime(hash)
+	return newWebDAVStream(ctx, hash, filename, targetURL, stream), nil
+}
+
+// newWebDAVStream creates an open stream file and records it in the WebDAV counters.
+func newWebDAVStream(ctx context.Context, hash, filename, targetURL string, stream map[string]string) *webdavStream {
+	webdavCounters.filesOpened.Add(1)
+	webdavCounters.filesOpen.Add(1)
 	return &webdavStream{
 		stream:    stream,
 		name:      filename,
 		ctx:       ctx,
-		modTime:   modTime,
+		modTime:   getM3UModTime(hash),
 		targetURL: targetURL,
 		hash:      hash,
-	}, nil
+	}
 }
 
 // RemoveAll returns an error as the filesystem is read-only
@@ -993,6 +992,8 @@ type webdavStream struct {
 
 	usingCache    bool
 	cacheComplete bool
+
+	closed atomic.Bool
 }
 
 func (s *webdavStream) Close() (err error) {
@@ -1004,6 +1005,10 @@ func (s *webdavStream) Close() (err error) {
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.stream_name", s.name))
+
+	if s.closed.CompareAndSwap(false, true) {
+		webdavCounters.filesOpen.Add(-1)
+	}
 
 	if s.readCloser != nil {
 		return s.readCloser.Close()
@@ -1229,6 +1234,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 				s.readCloser = f
 				s.usingCache = true
 				s.cacheComplete = meta.Complete
+				webdavCounters.cacheFrontHits.Add(1)
 				span.SetAttributes(attribute.Bool("webdav.cache_hit", true))
 				return nil
 			} else {
@@ -1252,6 +1258,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 					s.readCloser = f
 					s.usingCache = true
 					s.cacheComplete = true // tail cache covers to end of file
+					webdavCounters.cacheTailHits.Add(1)
 					span.SetAttributes(attribute.Bool("webdav.tail_cache_hit", true))
 					return nil
 				} else {
@@ -1290,6 +1297,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 
 	// Use a default client or one from System if available
 	client := NewHTTPClient()
+	webdavCounters.upstreamRequests.Add(1)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

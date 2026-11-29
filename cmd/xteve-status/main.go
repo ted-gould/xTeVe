@@ -107,9 +107,58 @@ func main() {
 	fmt.Printf("Tuners Available:  %v\n", apiresp.TunerAll)
 	fmt.Printf("URL for DVR:       %v\n", apiresp.URLDvr)
 	fmt.Printf("URL for M3U:       %v\n", apiresp.URLM3U)
+	fmt.Printf("URL for WebDAV:    %v\n", apiresp.URLWebDAV)
 	fmt.Printf("URL for XEPG:      %v\n", apiresp.URLXepg)
 	fmt.Printf("API Version:       %v\n", apiresp.VersionAPI)
 	fmt.Printf("xTeVe Version:     %v\n", apiresp.VersionXteve)
 
+	printWebDAV(apiresp.WebDAV)
+
 	os.Exit(0)
+}
+
+// printWebDAV prints the WebDAV section of the status response.
+func printWebDAV(w *xteve.WebDAVStatusStruct) {
+	fmt.Printf("\nWebDAV:\n")
+	if w == nil {
+		fmt.Printf("  (not reported by this server version)\n")
+		return
+	}
+	fmt.Printf("Playlists:         %v\n", w.Playlists)
+	fmt.Printf("VOD Streams:       %v\n", w.VODStreams)
+	fmt.Printf("VOD Groups:        %v\n", w.Groups)
+	fmt.Printf("Metadata (memory): %v\n", w.MetadataCached)
+	fmt.Printf("Files Open:        %v\n", w.FilesOpen)
+	fmt.Printf("Files Opened:      %v\n", w.FilesOpened)
+	fmt.Printf("Cache Front Hits:  %v\n", w.CacheFrontHits)
+	fmt.Printf("Cache Tail Hits:   %v\n", w.CacheTailHits)
+	fmt.Printf("Upstream Requests: %v\n", w.UpstreamRequests)
+	fmt.Printf("Cache Disabled:    %v\n", w.CacheDisabled)
+
+	if w.CacheError != "" {
+		fmt.Printf("Cache Error:       %v\n", w.CacheError)
+	}
+	if c := w.Cache; c != nil {
+		fmt.Printf("Cache Directory:   %v\n", c.Dir)
+		fmt.Printf("Cache Limit:       %v files\n", c.MaxItems)
+		fmt.Printf("Cache Front Files: %v (%v complete)\n", c.FrontFiles, c.FrontComplete)
+		fmt.Printf("Cache Tail Files:  %v\n", c.TailFiles)
+		fmt.Printf("Cache Metadata:    %v\n", c.MetadataEntries)
+		fmt.Printf("Cache Disk Usage:  %v\n", formatBytes(c.DiskBytes))
+		fmt.Printf("Cache Downloading: %v\n", c.DownloadsInFlight)
+	}
+}
+
+// formatBytes renders a byte count using binary units (KiB, MiB, ...).
+func formatBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for v := n / unit; v >= unit; v /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }

@@ -156,6 +156,8 @@ type APIResponseStruct struct {
 	URLXepg               string `json:"url.xepg,omitempty"`
 	VersionAPI            string `json:"version.api,omitempty"`
 	VersionXteve          string `json:"version.xteve,omitempty"`
+
+	WebDAV *WebDAVStatusStruct `json:"webdav,omitempty"`
 }
 
 // WebScreenLogStruct : Logs are saved in RAM and made available for the Web Interface

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -40,6 +41,9 @@ type FileCache struct {
 	mutex        sync.RWMutex
 	tailInFlight map[string]bool
 	tailMu       sync.Mutex
+
+	// downloadsInFlight counts background front and tail downloads currently running.
+	downloadsInFlight atomic.Int64
 }
 
 var (
@@ -329,7 +333,11 @@ func (c *FileCache) StartCaching(url string, client *http.Client, userAgent stri
 		return
 	}
 
-	go c.download(url, hash, client, userAgent)
+	c.downloadsInFlight.Add(1)
+	go func() {
+		defer c.downloadsInFlight.Add(-1)
+		c.download(url, hash, client, userAgent)
+	}()
 }
 
 // StartTailCaching triggers a background download of the last TailCacheSize bytes if not already cached.
@@ -357,7 +365,11 @@ func (c *FileCache) StartTailCaching(url string, fileSize int64, client *http.Cl
 	c.tailInFlight[tailHash] = true
 	c.tailMu.Unlock()
 
-	go c.downloadTail(url, tailHash, fileSize, client, userAgent)
+	c.downloadsInFlight.Add(1)
+	go func() {
+		defer c.downloadsInFlight.Add(-1)
+		c.downloadTail(url, tailHash, fileSize, client, userAgent)
+	}()
 }
 
 func (c *FileCache) downloadTail(urlStr, tailHash string, fileSize int64, client *http.Client, userAgent string) {
