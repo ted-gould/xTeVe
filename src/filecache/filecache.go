@@ -20,7 +20,7 @@ import (
 
 const (
 	DefaultMaxCacheItems = 100
-	MaxCacheItems        = 100000          // Maximum allowed cache size
+	MaxCacheItems        = 1000000         // Maximum allowed cache size
 	MaxFileSize          = 2 * 1024 * 1024 // 2MB front cache
 	TailCacheSize        = 4 * 1024 * 1024 // 4MB tail cache
 )
