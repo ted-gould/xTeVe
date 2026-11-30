@@ -75,7 +75,7 @@ When installed as a snap, xTeVe runs as a service on port `8080` and stores its 
 | `otel-exporter-type` | OpenTelemetry exporter to use: `stdout`, `otlp` (gRPC), or `otlp-http` (HTTP). Leave unset to disable telemetry export. | unset (disabled) |
 | `otel-exporter-otlp-endpoint` | Endpoint to send telemetry to when using the `otlp` or `otlp-http` exporter. | |
 | `otel-exporter-otlp-headers` | Comma-separated `key=value` headers sent with each OTLP export (e.g. authentication tokens). | |
-| `webdav-cache-size` | Maximum number of items kept in the WebDAV file cache. Values above `100000` are capped. | `100` |
+| `webdav-cache-size` | Maximum number of items kept in the WebDAV file cache. Values above `1000000` are capped. | `100` |
 
 Example:
 

@@ -323,13 +323,13 @@ func TestConfigurableCacheSize(t *testing.T) {
 		},
 		{
 			name:         "cache size at maximum limit",
-			envValue:     "100000",
+			envValue:     "1000000",
 			expectedSize: MaxCacheItems,
 			shouldUseEnv: true,
 		},
 		{
 			name:         "cache size above maximum is capped",
-			envValue:     "200000",
+			envValue:     "2000000",
 			expectedSize: MaxCacheItems,
 			shouldUseEnv: true,
 		},
