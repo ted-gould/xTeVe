@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/koron/go-ssdp v0.9.0
+	github.com/koron/go-ssdp v0.9.2
 	github.com/stretchr/testify v1.12.1
 )
 
