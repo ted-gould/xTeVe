@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -267,16 +268,11 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 		return
 	}
 
-	// Get the File Mame from the Header
-	var index = strings.Index(resp.Header.Get("Content-Disposition"), "filename")
-
-	if index > -1 {
-		var headerFilename = resp.Header.Get("Content-Disposition")[index:len(resp.Header.Get("Content-Disposition"))]
-		var value = strings.Split(headerFilename, `=`)
-		var f = strings.Replace(value[1], `"`, "", -1)
-
-		f = strings.Replace(f, `;`, "", -1)
-		filename = f
+	// Get the File Name from the Header.
+	// Security: the header is controlled by an untrusted server. Parse it with
+	// mime.ParseMediaType (the previous hand-rolled parser panicked on
+	// "attachment; filename" with no '=') and reduce it to a base name.
+	if filename = contentDispositionFilename(resp.Header.Get("Content-Disposition")); filename != "" {
 		showInfo("Header filename:" + filename)
 	} else {
 		var cleanFilename = strings.SplitN(filepath.Base(providerURL), "?", 2)
@@ -304,4 +300,23 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 		return
 	}
 	return
+}
+
+// contentDispositionFilename returns the sanitized filename from a
+// Content-Disposition header, or "" if none can be extracted.
+func contentDispositionFilename(header string) string {
+	if header == "" {
+		return ""
+	}
+	_, params, err := mime.ParseMediaType(header)
+	if err != nil {
+		return ""
+	}
+	name := strings.TrimSpace(params["filename"])
+	// Normalise both separator styles before taking the base name.
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	if name == "." || name == "/" || name == ".." {
+		return ""
+	}
+	return name
 }
