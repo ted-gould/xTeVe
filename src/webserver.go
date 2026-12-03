@@ -604,6 +604,68 @@ func getClientIP(r *http.Request) string {
 	return host
 }
 
+var errSessionExpired = errors.New("Session has expired")
+
+func webAuthenticationRequired() bool {
+	return !System.ConfigurationWizard && Settings.AuthenticationWEB
+}
+
+// webSocketSession is the web UI session of one WebSocket connection.
+//
+// It is authenticated once, on the handshake, from the HttpOnly Token cookie.
+// That rotates the token, and the new one is set as a cookie on the handshake
+// response because WebSocket messages cannot set cookies. Messages are then
+// authorized against the session without rotating it again, so the browser's
+// cookie stays valid for the next connection. The token is never sent to page
+// script, and is not accepted from the URL, where it would leak into logs.
+type webSocketSession struct {
+	token string
+	err   error
+}
+
+func newWebSocketSession(w http.ResponseWriter, r *http.Request) *webSocketSession {
+	session := &webSocketSession{err: errSessionExpired}
+	if !webAuthenticationRequired() {
+		return session
+	}
+
+	cookie, err := r.Cookie("Token")
+	if err != nil {
+		return session
+	}
+
+	token, err := authentication.CheckTheValidityOfTheToken(cookie.Value)
+	if err != nil {
+		session.err = err
+		return session
+	}
+
+	authentication.SetCookieToken(w, token, Settings.TLSMode)
+	session.token, session.err = token, nil
+	return session
+}
+
+// authorize checks the session may use the web UI. Authentication can be
+// switched on while a connection is open, so this is checked per message.
+func (s *webSocketSession) authorize() error {
+	if !webAuthenticationRequired() {
+		return nil
+	}
+	if s.err != nil {
+		return s.err
+	}
+	return checkAuthorizationLevel(s.token, "authentication.web")
+}
+
+// Logout : POST /web/logout ends the web UI session, server-side and in the browser.
+func Logout(w http.ResponseWriter, r *http.Request) {
+	for _, cookie := range r.CookiesNamed("Token") {
+		authentication.RemoveToken(cookie.Value)
+	}
+	authentication.ClearCookieToken(w, Settings.TLSMode)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // WS : Web Sockets /ws/
 func WS(w http.ResponseWriter, r *http.Request) {
 	var err error
@@ -613,6 +675,10 @@ func WS(w http.ResponseWriter, r *http.Request) {
 	// }
 
 	u := websocket.Upgrader{ReadBufferSize: 1024, WriteBufferSize: 1024}
+
+	// Authenticate before upgrading: the rotated session cookie can only be
+	// set on the handshake response (w.Header() is passed to Upgrade).
+	session := newWebSocketSession(w, r)
 
 	conn, err := u.Upgrade(w, r, w.Header())
 
@@ -652,35 +718,19 @@ func WS(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("Received command: %s", request.Cmd)
 
-		if !System.ConfigurationWizard {
-			switch Settings.AuthenticationWEB {
-			// Token Authentication
-			case true:
-				var token string
-				tokens, ok := r.URL.Query()["Token"]
+		if err := session.authorize(); err != nil {
+			response.Status = false
+			response.Reload = true
+			response.Error = err.Error()
 
-				if !ok || len(tokens[0]) < 1 {
-					token = "-"
-				} else {
-					token = tokens[0]
-				}
-
-				newToken, err := tokenAuthentication(token)
-				if err != nil {
-					response.Status = false
-					response.Reload = true
-					response.Error = err.Error()
-					request.Cmd = "-"
-
-					if errWrite := conn.WriteJSON(&response); errWrite != nil {
-						log.Printf("Error writing JSON response (token auth failed): %v", errWrite)
-						break // Exit loop
-					}
-					continue // Continue to next message
-				}
-				response.Token = newToken
-				response.Users, _ = authentication.GetAllUserData()
+			if errWrite := conn.WriteJSON(&response); errWrite != nil {
+				log.Printf("Error writing JSON response (token auth failed): %v", errWrite)
+				break // Exit loop
 			}
+			continue // Continue to next message
+		}
+		if webAuthenticationRequired() {
+			response.Users, _ = authentication.GetAllUserData()
 		}
 
 		switch request.Cmd {
@@ -1515,6 +1565,7 @@ func newHTTPHandler() http.Handler {
 	handleFunc("/m3u/", xTeVe)
 	handleFunc("/data/", WS)
 	handleFunc("/web/", Web)
+	handleFunc("POST /web/logout", Logout)
 	handleFunc("/download/", Download)
 	handleFunc("/api/", API)
 	handleFunc("/images/", Images)

@@ -27,14 +27,14 @@ class Server {
         break;
     }
 
+    // The session is the HttpOnly Token cookie, which the browser sends with
+    // the WebSocket handshake; page script never sees the token.
     var url =
       this.protocol +
       window.location.hostname +
       ":" +
       window.location.port +
-      "/data/" +
-      "?Token=" +
-      getCookie("Token");
+      "/data/";
 
     data["cmd"] = this.cmd;
     var ws = new WebSocket(url);
@@ -62,12 +62,12 @@ class Server {
 
       const response: Record<string, any> = JSON.parse(wsMessageEvt.data);
 
-      if (response.hasOwnProperty("token")) {
-        document.cookie = "Token=" + response["token"];
-      }
-
       if (response["status"] == false) {
         alert(response["err"]);
+        // e.g. an expired session: reloading shows the login page.
+        if (response.hasOwnProperty("reload")) {
+          window.location.reload();
+        }
         return;
       }
 
@@ -125,10 +125,14 @@ class Server {
   }
 }
 
-function getCookie(name: string) {
-  var value = "; " + document.cookie;
-  var parts = value.split("; " + name + "=");
-  if (parts.length == 2) {
-    return parts.pop()!.split(";").shift();
-  }
+// Ends the session. The Token cookie is HttpOnly, so the server clears it;
+// reloading then shows the login page.
+function logout() {
+  var reload = function () {
+    window.location.reload();
+  };
+  fetch("/web/logout", { method: "POST", credentials: "same-origin" }).then(
+    reload,
+    reload,
+  );
 }

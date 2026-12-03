@@ -790,12 +790,20 @@ loopToken:
 	return
 }
 
-// SetCookieToken : set cookie
+// legacyCookiePath is where older versions scoped the Token cookie (they set
+// no Path, so it defaulted to /web). The browser would send that stale cookie
+// ahead of the current one, so it is expired whenever the cookie is set.
+const legacyCookiePath = "/web"
+
+// SetCookieToken sets the HttpOnly session cookie. It is scoped to "/" so the
+// browser also sends it to the UI WebSocket (/data/) and downloads (/download/).
 func SetCookieToken(w http.ResponseWriter, token string, secure bool) http.ResponseWriter {
+	expireLegacyCookie(w, secure)
 	expiration := time.Now().Add(time.Minute * time.Duration(tokenValidity))
 	cookie := http.Cookie{
 		Name:     "Token",
 		Value:    token,
+		Path:     "/",
 		Expires:  expiration,
 		HttpOnly: true,
 		Secure:   secure,
@@ -803,4 +811,35 @@ func SetCookieToken(w http.ResponseWriter, token string, secure bool) http.Respo
 	}
 	http.SetCookie(w, &cookie)
 	return w
+}
+
+// ClearCookieToken removes the session cookie from the browser.
+func ClearCookieToken(w http.ResponseWriter, secure bool) {
+	expireLegacyCookie(w, secure)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "Token",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func expireLegacyCookie(w http.ResponseWriter, secure bool) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "Token",
+		Path:     legacyCookiePath,
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// RemoveToken invalidates a session token, e.g. on logout.
+func RemoveToken(token string) {
+	mu.Lock()
+	defer mu.Unlock()
+	delete(tokens, token)
 }

@@ -807,9 +807,8 @@ class ShowContent extends Content {
         return;
 
       case "logout":
-        location.reload();
-        document.cookie = "Token= ; expires = Thu, 01 Jan 1970 00:00:00 GMT";
-        break;
+        logout();
+        return;
 
       default:
         break;

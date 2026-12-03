@@ -49,6 +49,8 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **Passwords**: Use `bcrypt`. Legacy HMAC-SHA256 passwords are lazily migrated to bcrypt upon successful login.
     * **URL Auth**: Credentials can be extracted from URL query parameters (`username`, `password`).
     * **Token Validation**: `CheckTheValidityOfTheTokenFromHTTPHeader` retrieves tokens via `r.Cookie("Token")`.
+    * **Session Cookie**: The web UI session is the `Token` cookie: `HttpOnly`, `SameSite=Lax`, `Path=/` (so it reaches `/data/` and `/download/`). Set it only via `authentication.SetCookieToken`, which also expires the legacy `Path=/web` cookie. Page script must never read or write it; logout is `POST /web/logout`.
+    * **WebSocket Auth**: `/data/` authenticates once on the handshake from the cookie (`newWebSocketSession`), rotating the token via `Set-Cookie` on the handshake response; messages are authorized without rotating. Never accept the token from the URL or return it in WebSocket responses.
 * **Content-Security-Policy**:
     * The web UI CSP (`securityHeadersMiddleware`) has no `'unsafe-inline'` in `script-src`. Never add inline `<script>` blocks, `on*=` attributes, `setAttribute("on...", ...)`, or `javascript:` URLs to `src/html/*.html` or `ts/`. Attach handlers with `addEventListener` and closures (see `markChangedOnChange`/`openPopUpOnClick` in `ts/base_ts.ts`); never build JS from strings.
     * `playwright_tests/csp.spec.ts` fails on any CSP violation, console error or alert; extend it when adding UI.

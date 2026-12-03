@@ -303,27 +303,23 @@ test("main UI pages and popups", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-// Known, unrelated issue: the Token cookie is HttpOnly and scoped to /web,
-// but the UI reads it from document.cookie for its WebSocket URL, so the
-// server answers "Session has expired" once web authentication is on.
-const SESSION_EXPIRED = "dialog (alert): Session has expired";
-
-/**
- * Waits until index.html has loaded and its first server request finished:
- * either the menu was built or the request was refused (SESSION_EXPIRED).
- */
-async function waitForMainUi(page: Page, problems: string[]) {
-  await expect(page.locator("#main-menu")).toBeAttached();
-  await expect
-    .poll(
-      async () =>
-        problems.includes(SESSION_EXPIRED) ||
-        (await page.locator("#main-menu li").count()) > 0,
-    )
-    .toBe(true);
+async function login(page: Page, password: string) {
+  await expect(page.locator("#submit")).toHaveValue("Login");
+  await page.locator("#username").fill("admin");
+  await page.locator("#password").fill(password);
+  await page.locator("#submit").click();
 }
 
-test("login and create first user", async ({ page }) => {
+/** Expects the main UI with a working, authenticated server connection. */
+async function expectLoggedIn(page: Page) {
+  await expect(
+    page.locator("#main-menu li", { hasText: "Users" }),
+  ).toBeVisible();
+  await waitIdle(page);
+  await expect(page.locator("#submit")).toHaveCount(0);
+}
+
+test("login, users and logout", async ({ page }) => {
   const problems = trackProblems(page);
   await page.goto(`${BASE}/web/`);
   await expect(page.locator("#main-menu li").first()).toBeVisible();
@@ -355,22 +351,48 @@ test("login and create first user", async ({ page }) => {
     .locator('input[name="confirm"]')
     .fill("correct horse battery staple");
   await page.locator("#submit").click();
-  await waitForMainUi(page, problems);
+  await expectLoggedIn(page);
 
-  // Log out, try a wrong password, then log in.
-  await page.context().clearCookies();
-  await page.goto(`${BASE}/web/`);
+  // The session cookie is HttpOnly, sent to every UI endpoint, and not
+  // readable by page script.
+  const cookies = await page.context().cookies();
+  const token = cookies.filter((c) => c.name === "Token");
+  expect(token).toHaveLength(1);
+  expect(token[0]).toMatchObject({ path: "/", httpOnly: true });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("Token");
+
+  // Several server round trips in a row keep the session alive.
+  await openMenu(page, "Users");
+  await page.locator("#content_table tr").nth(1).click();
+  await expectPopupOpen(page);
+  const webCb = popupContent(page).locator('input[name="authentication.web"]');
+  await expect(webCb).toBeChecked();
+  // The default user cannot remove their own web access.
+  await webCb.click();
+  await expect(webCb).toBeChecked();
+  await closePopup(page);
+  await openMenu(page, "Playlist");
+  await waitIdle(page);
+  await page.reload();
+  await expectLoggedIn(page);
+
+  // Log out through the menu; the session must be gone server-side too.
+  const tokenBeforeLogout = (await page.context().cookies()).find(
+    (c) => c.name === "Token",
+  )!.value;
+  await page.locator("#main-menu li", { hasText: "Logout" }).click();
   await expect(page.locator("#submit")).toHaveValue("Login");
-  await page.locator("#username").fill("admin");
-  await page.locator("#password").fill("wrong");
-  await page.locator("#submit").click();
+  await page
+    .context()
+    .addCookies([{ name: "Token", value: tokenBeforeLogout, url: BASE }]);
+  await page.reload();
+  await expect(page.locator("#submit")).toHaveValue("Login");
+
+  // A wrong password is rejected, the right one logs in.
+  await login(page, "wrong");
   await expect(page.locator("#err")).not.toBeEmpty();
+  await login(page, "correct horse battery staple");
+  await expectLoggedIn(page);
 
-  await page.locator("#username").fill("admin");
-  await page.locator("#password").fill("correct horse battery staple");
-  await page.locator("#submit").click();
-  await waitForMainUi(page, problems);
-  await expect(page.locator("#submit")).toHaveCount(0);
-
-  expect(problems.filter((p) => p !== SESSION_EXPIRED)).toEqual([]);
+  expect(problems).toEqual([]);
 });
