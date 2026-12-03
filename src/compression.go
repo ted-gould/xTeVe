@@ -151,12 +151,17 @@ func extractGZIP(gzipBody []byte, fileSource string) (body []byte, err error) {
 
 	showInfo("Extract gzip:" + fileSource)
 
+	// Security: limit the decompressed size to prevent gzip bombs from an
+	// untrusted provider exhausting memory.
 	var resB bytes.Buffer
-	_, err = resB.ReadFrom(r)
+	n, err := resB.ReadFrom(io.LimitReader(r, maxProviderDownloadSize+1))
 	if err != nil {
 		body = gzipBody
 		err = nil
 		return
+	}
+	if n > maxProviderDownloadSize {
+		return nil, fmt.Errorf("decompressed file too large: exceeds %d bytes", maxProviderDownloadSize)
 	}
 
 	body = resB.Bytes()

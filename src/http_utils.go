@@ -168,8 +168,11 @@ func ConnectWithRetry(client *http.Client, req *http.Request) (*http.Response, e
 			return nil, err
 		}
 
-		if resp.StatusCode != http.StatusOK {
+		// 206 is a valid answer when the caller sent a Range header (stream resume).
+		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 			if Settings.StreamRetryEnabled && retries < Settings.StreamMaxRetries {
+				// Release the connection of the failed attempt before retrying.
+				resp.Body.Close()
 				retries++
 				showInfo(fmt.Sprintf("Stream HTTP Status Error (%s). Retry %d/%d in %d milliseconds.", http.StatusText(resp.StatusCode), retries, Settings.StreamMaxRetries, Settings.StreamRetryDelay))
 				time.Sleep(time.Duration(Settings.StreamRetryDelay) * time.Millisecond)

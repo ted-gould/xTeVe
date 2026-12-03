@@ -1627,7 +1627,8 @@ func defaultFetchRemoteMetadata(ctx context.Context, urlStr string) (FileMeta, e
 	// Save front cache data in background (or close body on error)
 	if frontResult.resp != nil {
 		resp := frontResult.resp
-		if frontResult.err == nil {
+		// Only cache successful responses; never store an error page as file data.
+		if frontResult.err == nil && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent) {
 			go func() {
 				defer resp.Body.Close()
 				cacheMeta := filecache.Metadata{
@@ -1648,7 +1649,9 @@ func defaultFetchRemoteMetadata(ctx context.Context, urlStr string) (FileMeta, e
 	// Save tail cache data in background (or close body on error)
 	if tailResult.resp != nil {
 		resp := tailResult.resp
-		if tailResult.err == nil {
+		// Only a 206 contains the tail. A 200 means the server ignored the
+		// suffix range and is sending the file from the start.
+		if tailResult.err == nil && resp.StatusCode == http.StatusPartialContent {
 			go func() {
 				defer resp.Body.Close()
 				_ = fc.SaveTailData(urlStr, resp.Body)

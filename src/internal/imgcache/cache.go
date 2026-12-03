@@ -1,14 +1,47 @@
 package imgcache
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 )
+
+// Image URLs come from untrusted M3U/XMLTV files, so downloads are bounded in
+// both size and time.
+const (
+	maxImageSize    = 10 * 1024 * 1024 // 10MB
+	downloadTimeout = 30 * time.Second
+)
+
+// allowedImageExts lists the extensions that will be cached. Anything else is
+// passed through untouched so that attacker-chosen content types (e.g. .html)
+// are never stored and served from xTeVe's own origin.
+var allowedImageExts = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".gif": true,
+	".svg": true, ".ico": true, ".webp": true, ".bmp": true,
+}
+
+// imageExt returns the lower-cased, allow-listed extension of the URL path,
+// ignoring query string and fragment, or "" if it is not an allowed image.
+func imageExt(src string) string {
+	path := src
+	if idx := strings.IndexAny(path, "?#"); idx != -1 {
+		path = path[:idx]
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if !allowedImageExts[ext] {
+		return ""
+	}
+	return ext
+}
 
 // Cache : Cache strcut
 type Cache struct {
@@ -44,8 +77,6 @@ func New(path, chacheURL string, caching bool, client *http.Client) (c *Cache, e
 	c.Queue = []string{}
 	c.Cache = []string{}
 
-	var queue []string
-
 	c.Image.GetURL = func(src string) (cacheURL string) {
 		c.Lock()
 		defer c.Unlock()
@@ -56,11 +87,7 @@ func New(path, chacheURL string, caching bool, client *http.Client) (c *Cache, e
 			return src
 		}
 
-		path := src
-		if idx := strings.IndexAny(path, "?#"); idx != -1 {
-			path = path[:idx]
-		}
-		ext := filepath.Ext(path)
+		ext := imageExt(src)
 		if len(ext) == 0 {
 			return src
 		}
@@ -84,48 +111,28 @@ func New(path, chacheURL string, caching bool, client *http.Client) (c *Cache, e
 	}
 
 	c.Image.Caching = func() {
+		// Snapshot the queue so that slow or hostile image servers do not hold
+		// the lock (GetURL is called while generating M3U/XMLTV output).
 		c.Lock()
-		defer c.Unlock()
+		pending := slices.Clone(c.Queue)
+		c.Unlock()
 
-		var filename string
+		var done []string
+		var cached = make(map[string]string, len(pending))
 
-		for _, src := range c.Queue {
-			resp, err := c.client.Get(src)
-			if err != nil {
+		for _, src := range pending {
+			filename, ok := c.download(src)
+			if !ok {
 				continue
 			}
-			defer resp.Body.Close()
-
-			if resp.StatusCode != http.StatusOK {
-				continue
-			}
-
-			// Optimization: Compute MD5 hash once
-			md5Src := strToMD5(src)
-
-			filename = fmt.Sprintf("%s%s%s%s", c.path, string(os.PathSeparator), md5Src, filepath.Ext(src))
-
-			file, err := os.Create(filename)
-			if err != nil {
-				continue
-			}
-			defer file.Close()
-
-			_, err = io.Copy(file, resp.Body)
-			if err != nil {
-				continue
-			}
-
-			path := src
-			if idx := strings.IndexAny(path, "?#"); idx != -1 {
-				path = path[:idx]
-			}
-			ext := filepath.Ext(path)
-			c.images[fmt.Sprintf("%s%s", md5Src, ext)] = c.cacheURL + filename
-			queue = append(queue, src)
+			cached[filename] = c.cacheURL + filename
+			done = append(done, src)
 		}
 
-		for _, q := range queue {
+		c.Lock()
+		defer c.Unlock()
+		maps.Copy(c.images, cached)
+		for _, q := range done {
 			c.Queue = removeStringFromSlice(q, c.Queue)
 		}
 	}
@@ -160,4 +167,52 @@ func New(path, chacheURL string, caching bool, client *http.Client) (c *Cache, e
 		c.Cache = append(c.Cache, entry.Name())
 	}
 	return
+}
+
+// download fetches src into the cache directory and returns the cache file
+// name (not path). The body is size limited and written atomically.
+func (c *Cache) download(src string) (filename string, ok bool) {
+	ext := imageExt(src)
+	if ext == "" {
+		return "", false
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
+	if err != nil {
+		return "", false
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK || resp.ContentLength > maxImageSize {
+		return "", false
+	}
+
+	filename = strToMD5(src) + ext
+
+	tmp, err := os.CreateTemp(c.path, "tmp_img_*")
+	if err != nil {
+		return "", false
+	}
+	defer os.Remove(tmp.Name()) // no-op after a successful rename
+
+	n, err := io.Copy(tmp, io.LimitReader(resp.Body, maxImageSize+1))
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil || n > maxImageSize {
+		return "", false
+	}
+
+	if err := os.Rename(tmp.Name(), filepath.Join(c.path, filename)); err != nil {
+		return "", false
+	}
+	return filename, true
 }

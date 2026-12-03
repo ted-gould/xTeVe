@@ -597,7 +597,9 @@ class Cell {
       switch (this.childType) {
         case "P":
           element = document.createElement(this.childType);
-          element.innerHTML = this.value;
+          // Security: values include untrusted M3U/XMLTV data (channel names,
+          // group titles, provider file names); never interpret them as HTML.
+          element.textContent = this.value;
           element.className = this.className;
           break;
 
@@ -649,7 +651,7 @@ class Cell {
 
       td.appendChild(element);
     } else {
-      td.innerHTML = this.value;
+      td.textContent = this.value;
     }
 
     if (this.onclick == true) {
@@ -2411,7 +2413,7 @@ function donePopupData(dataType: string, idsStr: string) {
         case "x-name":
           (
             document.getElementById(id)!.childNodes[3].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
           break;
 
         case "x-category":
@@ -2423,13 +2425,13 @@ function donePopupData(dataType: string, idsStr: string) {
         case "update-channel-name-regex":
           (
             document.getElementById(id)!.childNodes[4].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
           break;
 
         case "x-group-title":
           (
             document.getElementById(id)!.childNodes[6].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
           break;
 
         case "x-xmltv-file":
@@ -2443,7 +2445,7 @@ function donePopupData(dataType: string, idsStr: string) {
 
           (
             document.getElementById(id)!.childNodes[7].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
           break;
 
         case "x-mapping":
@@ -2453,14 +2455,14 @@ function donePopupData(dataType: string, idsStr: string) {
 
           (
             document.getElementById(id)!.childNodes[8].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
 
           break;
 
         case "x-timeshift":
           (
             document.getElementById(id)!.childNodes[9].firstChild as HTMLElement
-          ).innerHTML = value;
+          ).textContent = value;
           break;
 
         default:
