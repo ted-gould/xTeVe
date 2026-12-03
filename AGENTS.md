@@ -49,6 +49,9 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **Passwords**: Use `bcrypt`. Legacy HMAC-SHA256 passwords are lazily migrated to bcrypt upon successful login.
     * **URL Auth**: Credentials can be extracted from URL query parameters (`username`, `password`).
     * **Token Validation**: `CheckTheValidityOfTheTokenFromHTTPHeader` retrieves tokens via `r.Cookie("Token")`.
+* **Content-Security-Policy**:
+    * The web UI CSP (`securityHeadersMiddleware`) has no `'unsafe-inline'` in `script-src`. Never add inline `<script>` blocks, `on*=` attributes, `setAttribute("on...", ...)`, or `javascript:` URLs to `src/html/*.html` or `ts/`. Attach handlers with `addEventListener` and closures (see `markChangedOnChange`/`openPopUpOnClick` in `ts/base_ts.ts`); never build JS from strings.
+    * `playwright_tests/csp.spec.ts` fails on any CSP violation, console error or alert; extend it when adding UI.
 * **Input Validation**:
     * **File Uploads**: Strictly validate file extensions and content types. Sanitize filenames to prevent path traversal.
     * **Network**:
