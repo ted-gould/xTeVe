@@ -43,12 +43,13 @@ func makeInteraceFromHDHR(content []byte, playlistName, id string) (channels []a
 	return
 }
 
-func getCapability() (xmlContent []byte, err error) {
+// domain is the address to advertise; see requestDomain.
+func getCapability(domain string) (xmlContent []byte, err error) {
 	var capability Capability
 	var buffer bytes.Buffer
 
 	capability.Xmlns = "urn:schemas-upnp-org:device-1-0"
-	capability.URLBase = System.ServerProtocol.WEB + "://" + System.Domain
+	capability.URLBase = System.ServerProtocol.WEB + "://" + domain
 
 	capability.SpecVersion.Major = 1
 	capability.SpecVersion.Minor = 0
@@ -72,17 +73,18 @@ func getCapability() (xmlContent []byte, err error) {
 	return
 }
 
-func getDiscover() (jsonContent []byte, err error) {
+// domain is the address to advertise; see requestDomain.
+func getDiscover(domain string) (jsonContent []byte, err error) {
 	var discover Discover
 
-	discover.BaseURL = System.ServerProtocol.WEB + "://" + System.Domain
+	discover.BaseURL = System.ServerProtocol.WEB + "://" + domain
 	discover.DeviceAuth = System.AppName
 	discover.DeviceID = System.DeviceID
 	discover.FirmwareName = "bin_" + System.Version
 	discover.FirmwareVersion = System.Version
 	discover.FriendlyName = System.Name
 
-	discover.LineupURL = fmt.Sprintf("%s://%s/lineup.json", System.ServerProtocol.DVR, System.Domain)
+	discover.LineupURL = fmt.Sprintf("%s://%s/lineup.json", System.ServerProtocol.DVR, domain)
 	discover.Manufacturer = "Golang"
 	discover.ModelNumber = System.Version
 	discover.TunerCount = Settings.Tuner
@@ -103,7 +105,8 @@ func getLineupStatus() (jsonContent []byte, err error) {
 	return
 }
 
-func getLineup() (jsonContent []byte, err error) {
+// domain is the address to advertise; see requestDomain and System.Domain.
+func getLineup(domain string) (jsonContent []byte, err error) {
 	var lineup Lineup
 
 	switch Settings.EpgSource {
@@ -137,7 +140,7 @@ func getLineup() (jsonContent []byte, err error) {
 				stream.GuideNumber = m3uChannel.UUIDValue
 			}
 
-			stream.URL, err = createStreamingURL("DVR", m3uChannel.FileM3UID, stream.GuideNumber, m3uChannel.Name, m3uChannel.URL)
+			stream.URL, err = createStreamingURL(domain, "DVR", m3uChannel.FileM3UID, stream.GuideNumber, m3uChannel.Name, m3uChannel.URL)
 			if err == nil {
 				lineup = append(lineup, stream)
 			} else {
@@ -151,8 +154,8 @@ func getLineup() (jsonContent []byte, err error) {
 				var stream LineupStream
 				stream.GuideName = xepgChannel.XName
 				stream.GuideNumber = xepgChannel.XChannelID
-				//stream.URL = fmt.Sprintf("%s://%s/stream/%s-%s", System.ServerProtocol.DVR, System.Domain, xepgChannel.FileM3UID, base64.StdEncoding.EncodeToString([]byte(xepgChannel.URL)))
-				stream.URL, err = createStreamingURL("DVR", xepgChannel.FileM3UID, xepgChannel.XChannelID, xepgChannel.XName, xepgChannel.URL)
+				//stream.URL = fmt.Sprintf("%s://%s/stream/%s-%s", System.ServerProtocol.DVR, domain, xepgChannel.FileM3UID, base64.StdEncoding.EncodeToString([]byte(xepgChannel.URL)))
+				stream.URL, err = createStreamingURL(domain, "DVR", xepgChannel.FileM3UID, xepgChannel.XChannelID, xepgChannel.XName, xepgChannel.URL)
 				if err == nil {
 					lineup = append(lineup, stream)
 				} else {

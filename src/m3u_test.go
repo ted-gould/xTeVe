@@ -223,7 +223,7 @@ func TestBuildM3U_PMSSource(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Execute
-	m3u, err := buildM3U([]string{})
+	m3u, err := buildM3U([]string{}, System.Domain)
 
 	// Assert
 	assert.NoError(t, err)

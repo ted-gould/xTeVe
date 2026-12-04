@@ -62,7 +62,7 @@ func TestBuildM3U_Sorting(t *testing.T) {
 	}
 
 	// Execute
-	m3u, err := buildM3U([]string{})
+	m3u, err := buildM3U([]string{}, System.Domain)
 	if err != nil {
 		t.Fatalf("buildM3U failed: %v", err)
 	}

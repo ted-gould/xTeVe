@@ -1,0 +1,3 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="evil.one" tvg-name="<b class=xss-probe>Evil</b> One" tvg-logo="" group-title="<b class=xss-probe>Group</b>",<b class=xss-probe>Evil</b> One
+http://127.0.0.1:9/evil-one

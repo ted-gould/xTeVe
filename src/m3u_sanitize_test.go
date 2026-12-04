@@ -112,7 +112,7 @@ func TestBuildM3UToWriter_SanitizesXEPG(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := buildM3UToWriter(&buf, nil); err != nil {
+	if err := buildM3UToWriter(&buf, nil, System.Domain); err != nil {
 		t.Fatalf("buildM3UToWriter: %v", err)
 	}
 	checkSanitizedM3U(t, buf.String())
@@ -134,7 +134,7 @@ func TestBuildM3UToWriter_SanitizesPMS(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := buildM3UToWriter(&buf, nil); err != nil {
+	if err := buildM3UToWriter(&buf, nil, System.Domain); err != nil {
 		t.Fatalf("buildM3UToWriter: %v", err)
 	}
 	checkSanitizedM3U(t, buf.String())
