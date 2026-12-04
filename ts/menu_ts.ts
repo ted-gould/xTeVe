@@ -586,6 +586,8 @@ class Cell {
       switch (this.childType) {
         case "P":
           element = document.createElement(this.childType);
+          // Values include untrusted M3U/XMLTV data (channel names, group
+          // titles, provider file names); never interpret them as HTML.
           setText(element, this.value);
           element.className = this.className;
           break;

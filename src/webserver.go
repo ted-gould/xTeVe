@@ -308,7 +308,7 @@ func Stream(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("RTSP and RTP streams are not supported")
 			ShowError(err, 2004)
 
-			showInfo("Streaming URL:" + streamInfo.URL)
+			showInfo("Streaming URL:" + redactURL(streamInfo.URL))
 			http.Redirect(w, r, streamInfo.URL, http.StatusFound)
 
 			showInfo("Streaming Info:URL was passed to the client")
@@ -329,7 +329,7 @@ func Stream(w http.ResponseWriter, r *http.Request) {
 	// Check whether the Buffer should be used
 	switch Settings.Buffer {
 	case "-":
-		showInfo("Streaming URL:" + streamInfo.URL)
+		showInfo("Streaming URL:" + redactURL(streamInfo.URL))
 		http.Redirect(w, r, streamInfo.URL, http.StatusFound)
 
 		showInfo("Streaming Info:URL was passed to the client.")

@@ -556,7 +556,7 @@ func connectToStreamingServer(streamID int, playlistID string, ctx context.Conte
 				} else {
 					showInfo("Streaming Type:" + "[TS]")
 				}
-				showInfo("Streaming URL:" + stream.URL)
+				showInfo("Streaming URL:" + redactURL(stream.URL))
 			}
 
 			stream.TimeStart = time.Now()
@@ -674,12 +674,19 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 		attribute.String("tmpFolder", tmpFolder),
 	)
 
-	debug := fmt.Sprintf("Connection to:%s", currentURL)
+	debug := fmt.Sprintf("Connection to:%s", redactURL(currentURL))
 	showDebug(debug, 2)
 
 	var retries = 0
 	// Jump for redirect (301 <---> 308)
-	req, _ := http.NewRequestWithContext(ctx, "GET", currentURL, nil)
+	// Security: currentURL may come from an untrusted M3U/M3U8; a malformed URL
+	// must not cause a nil-pointer panic (which would crash the whole process).
+	req, err := http.NewRequestWithContext(ctx, "GET", currentURL, nil)
+	if err != nil {
+		ShowError(err, 0)
+		addErrorToStream(err)
+		return false, err
+	}
 	req.Header.Set("User-Agent", Settings.UserAgent)
 	req.Header.Set("Connection", "close")
 	req.Header.Set("Accept", "*/*")
@@ -792,6 +799,24 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 // Limit the playlist download size to 32MB to prevent DoS
 var maxPlaylistDownloadSize int64 = 33554432
 
+// Limit a single HLS segment to 64MB. Segments are fully buffered in memory
+// (and possibly in the in-memory VFS), so an untrusted server must not be able
+// to stream an unbounded body into a single segment.
+var maxSegmentDownloadSize int64 = 67108864
+
+// readLimitedSegment reads an HLS segment body, failing if it exceeds
+// maxSegmentDownloadSize.
+func readLimitedSegment(r io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, maxSegmentDownloadSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > maxSegmentDownloadSize {
+		return nil, fmt.Errorf("segment too large: exceeds %d bytes", maxSegmentDownloadSize)
+	}
+	return body, nil
+}
+
 func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Response, streamID int, playlistID, tmpFolder string, tmpSegment *int, addErrorToStream func(err error), currentURL string, bandwidth *BandwidthCalculation) error {
 	tracer := otel.Tracer("xteve/buffer")
 	ctx, span := tracer.Start(ctx, "handleHLSStream")
@@ -847,7 +872,13 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 
 			// Retry loop for the segment
 			for retry := 0; retry < 3; retry++ {
-				req, _ := http.NewRequestWithContext(ctx, "GET", segment.URL, nil)
+				// Security: segment URLs come from an untrusted M3U8; reject
+				// malformed URLs instead of dereferencing a nil request.
+				req, reqErr := http.NewRequestWithContext(ctx, "GET", segment.URL, nil)
+				if reqErr != nil {
+					err = reqErr
+					break
+				}
 				req.Header.Set("User-Agent", Settings.UserAgent)
 				req.Header.Set("Connection", "close")
 				req.Header.Set("Accept", "*/*")
@@ -855,12 +886,15 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 
 				segResp, reqErr := ConnectWithRetry(client, req)
 				if reqErr != nil {
+					if segResp != nil {
+						segResp.Body.Close()
+					}
 					err = reqErr
 					time.Sleep(time.Duration(1) * time.Second) // Wait before retry
 					continue
 				}
 
-				body, err = io.ReadAll(segResp.Body)
+				body, err = readLimitedSegment(segResp.Body)
 				segResp.Body.Close() // Close body immediately after reading
 
 				if err == nil {
@@ -878,10 +912,8 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 			tmpFile := fmt.Sprintf("%s%d.ts", tmpFolder, *tmpSegment)
 			bufferFile, err := bufferVFS.Create(tmpFile)
 			if err != nil {
+				// bufferFile is not usable when Create fails; do not Close it.
 				addErrorToStream(err)
-				if bufferFile != nil {
-					bufferFile.Close()
-				}
 				return err
 			}
 
@@ -1141,8 +1173,8 @@ func (stream *ThisStream) handleTSStream(ctx context.Context, resp *http.Respons
 
 	bufferFile, err := bufferVFS.Create(tmpFile)
 	if err != nil {
+		// bufferFile is not usable when Create fails; do not Close it.
 		addErrorToStream(err)
-		bufferFile.Close()
 		resp.Body.Close()
 		return false, err
 	}
@@ -1395,7 +1427,7 @@ func debugRequest(req *http.Request) {
 	debug = fmt.Sprintf("Proto:%s", req.Proto)
 	showDebug(debug, debugLevel)
 
-	debug = fmt.Sprintf("URL:%s", req.URL)
+	debug = fmt.Sprintf("URL:%s", redactURL(req.URL.String()))
 	showDebug(debug, debugLevel)
 
 	for name, headers := range req.Header {

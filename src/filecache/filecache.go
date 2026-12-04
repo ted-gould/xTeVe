@@ -420,7 +420,9 @@ func (c *FileCache) downloadTail(urlStr, tailHash string, fileSize int64, client
 		}
 	}
 
-	_, err = io.Copy(tmpFile, resp.Body)
+	// Security: the upstream server is untrusted and may ignore the Range or
+	// send more than requested; never write more than the tail cache size.
+	_, err = io.Copy(tmpFile, io.LimitReader(resp.Body, TailCacheSize))
 	tmpFile.Close()
 	if err != nil {
 		return
@@ -513,7 +515,8 @@ func (c *FileCache) SaveTailData(urlStr string, body io.Reader) error {
 	}
 	defer os.Remove(tmpFile.Name())
 
-	_, err = io.Copy(tmpFile, body)
+	// Security: bound the write; the body originates from an untrusted server.
+	_, err = io.Copy(tmpFile, io.LimitReader(body, TailCacheSize))
 	tmpFile.Close()
 	if err != nil {
 		return err
