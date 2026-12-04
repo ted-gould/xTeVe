@@ -912,10 +912,8 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 			tmpFile := fmt.Sprintf("%s%d.ts", tmpFolder, *tmpSegment)
 			bufferFile, err := bufferVFS.Create(tmpFile)
 			if err != nil {
+				// bufferFile is not usable when Create fails; do not Close it.
 				addErrorToStream(err)
-				if bufferFile != nil {
-					bufferFile.Close()
-				}
 				return err
 			}
 
@@ -1175,8 +1173,8 @@ func (stream *ThisStream) handleTSStream(ctx context.Context, resp *http.Respons
 
 	bufferFile, err := bufferVFS.Create(tmpFile)
 	if err != nil {
+		// bufferFile is not usable when Create fails; do not Close it.
 		addErrorToStream(err)
-		bufferFile.Close()
 		resp.Body.Close()
 		return false, err
 	}
