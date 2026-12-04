@@ -15,8 +15,7 @@ class Log {
       element.className = "debugMsg";
     }
 
-    // Security: log lines contain untrusted stream/M3U data; render as text.
-    element.textContent = entry;
+    setText(element, entry);
 
     return element;
   }

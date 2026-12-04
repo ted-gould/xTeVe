@@ -12,7 +12,7 @@ class MainMenu {
 
   createValue(value: any): any {
     let element = document.createElement("P");
-    element.innerHTML = value;
+    setText(element, value);
     return element;
   }
 }
@@ -35,7 +35,9 @@ class MainMenuItem extends MainMenu {
 
   createItem(): void {
     let item = document.createElement("LI");
-    item.setAttribute("onclick", "javascript: openThisMenu(this)");
+    item.addEventListener("click", function () {
+      openThisMenu(item);
+    });
     item.setAttribute("id", this.id);
     let img = this.createIMG(this.imgSrc);
     let value = this.createValue(this.value);
@@ -119,7 +121,7 @@ class Content {
 
   createHeadline(value: any): any {
     let element = document.createElement("H3");
-    element.innerHTML = value;
+    setText(element, value);
     return element;
   }
 
@@ -169,10 +171,7 @@ class Content {
             var tr = document.createElement("TR");
             tr.id = key;
 
-            tr.setAttribute(
-              "onclick",
-              'javascript: openPopUp("' + fileType + '", this)',
-            );
+            openPopUpOnClick(tr, fileType);
 
             var cell: Cell = new Cell();
             cell.child = true;
@@ -246,10 +245,7 @@ class Content {
           var tr = document.createElement("TR");
           tr.id = key;
 
-          tr.setAttribute(
-            "onclick",
-            'javascript: openPopUp("' + data[key]["type"] + '", this)',
-          );
+          openPopUpOnClick(tr, data[key]["type"]);
 
           var cell: Cell = new Cell();
           cell.child = true;
@@ -303,10 +299,7 @@ class Content {
             var tr = document.createElement("TR");
 
             tr.id = key;
-            tr.setAttribute(
-              "onclick",
-              'javascript: openPopUp("' + fileType + '", this)',
-            );
+            openPopUpOnClick(tr, fileType);
 
             var cell: Cell = new Cell();
             cell.child = true;
@@ -354,10 +347,7 @@ class Content {
           keys.forEach((key) => {
             var tr = document.createElement("TR");
             tr.id = key;
-            tr.setAttribute(
-              "onclick",
-              'javascript: openPopUp("' + fileType + '", this)',
-            );
+            openPopUpOnClick(tr, fileType);
 
             var cell: Cell = new Cell();
             cell.child = true;
@@ -467,7 +457,7 @@ class Content {
           cell.childType = "IMG";
           cell.imageURL = data[key]["tvg-logo"];
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
 
           tr.appendChild(td);
@@ -479,7 +469,7 @@ class Content {
           cell.className = data[key]["x-category"];
           cell.value = data[key]["x-name"];
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -489,7 +479,7 @@ class Content {
           cell.childType = "P";
           cell.value = data[key]["update-channel-name-regex"];
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -503,7 +493,7 @@ class Content {
             "name",
           );
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -513,7 +503,7 @@ class Content {
           cell.childType = "P";
           cell.value = data[key]["x-group-title"];
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -533,7 +523,7 @@ class Content {
           }
 
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -547,7 +537,7 @@ class Content {
           }
           cell.value = value;
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -557,7 +547,7 @@ class Content {
           cell.childType = "P";
           cell.value = data[key]["x-timeshift"];
           var td = cell.createCell();
-          td.setAttribute("onclick", 'javascript: openPopUp("mapping", this)');
+          openPopUpOnClick(td, "mapping");
           td.id = key;
           tr.appendChild(td);
 
@@ -585,8 +575,7 @@ class Cell {
   className!: string;
   tdClassName!: string;
   imageURL!: string;
-  onclick!: boolean;
-  onclickFunction!: string;
+  onclickHandler?: () => void;
 
   createCell(): any {
     let td = document.createElement("TD");
@@ -597,9 +586,9 @@ class Cell {
       switch (this.childType) {
         case "P":
           element = document.createElement(this.childType);
-          // Security: values include untrusted M3U/XMLTV data (channel names,
-          // group titles, provider file names); never interpret them as HTML.
-          element.textContent = this.value;
+          // Values include untrusted M3U/XMLTV data (channel names, group
+          // titles, provider file names); never interpret them as HTML.
+          setText(element, this.value);
           element.className = this.className;
           break;
 
@@ -611,10 +600,9 @@ class Cell {
 
         case "INPUTCHANNEL":
           element = document.createElement("INPUT");
-          (element as HTMLInputElement).setAttribute(
-            "onchange",
-            "javscript: changeChannelNumber(this)",
-          );
+          element.addEventListener("change", function () {
+            changeChannelNumber(element);
+          });
           (element as HTMLInputElement).value = this.value;
           (element as HTMLInputElement).type = "text";
           break;
@@ -631,31 +619,33 @@ class Cell {
           (element as HTMLInputElement).checked = this.value;
           (element as HTMLInputElement).type = "checkbox";
           (element as HTMLInputElement).className = "bulk hideBulk";
-          (element as HTMLInputElement).setAttribute(
-            "onclick",
-            "javascript: selectAllChannels()",
-          );
+          element.addEventListener("click", function () {
+            selectAllChannels();
+          });
           break;
 
         case "IMG":
           element = document.createElement(this.childType);
           element.setAttribute("src", this.imageURL);
           if (this.imageURL != "") {
-            element.setAttribute(
-              "onerror",
-              "javascript: this.onerror=null;this.src=''",
+            // Hide broken logos; once, so the empty src can't loop.
+            element.addEventListener(
+              "error",
+              function () {
+                element.src = "";
+              },
+              { once: true },
             );
-            //onerror="this.onerror=null;this.src='missing.gif';"
           }
       }
 
       td.appendChild(element);
     } else {
-      td.textContent = this.value;
+      setText(td, this.value);
     }
 
-    if (this.onclick == true) {
-      td.setAttribute("onclick", this.onclickFunction);
+    if (this.onclickHandler != undefined) {
+      td.addEventListener("click", this.onclickHandler);
       td.className = "pointer";
     }
 
@@ -708,63 +698,79 @@ class ShowContent extends Content {
       case "playlist":
         var input = this.createInput("button", menuKey, "{{.button.new}}");
         input.setAttribute("id", "-");
-        input.setAttribute("onclick", 'javascript: openPopUp("playlist")');
+        input.addEventListener("click", function () {
+          openPopUp("playlist", undefined);
+        });
         interaction.appendChild(input);
         break;
 
       case "filter":
         var input = this.createInput("button", menuKey, "{{.button.new}}");
         input.setAttribute("id", "-1");
-        input.setAttribute("onclick", 'javascript: openPopUp("filter", this)');
+        // openPopUp reads the new filter's id (-1) from this button.
+        openPopUpOnClick(input, "filter");
         interaction.appendChild(input);
         break;
 
       case "xmltv":
         var input = this.createInput("button", menuKey, "{{.button.new}}");
         input.setAttribute("id", "xmltv");
-        input.setAttribute("onclick", 'javascript: openPopUp("xmltv")');
+        input.addEventListener("click", function () {
+          openPopUp("xmltv", undefined);
+        });
         interaction.appendChild(input);
         break;
 
       case "users":
         var input = this.createInput("button", menuKey, "{{.button.new}}");
         input.setAttribute("id", "users");
-        input.setAttribute("onclick", 'javascript: openPopUp("users")');
+        input.addEventListener("click", function () {
+          openPopUp("users", undefined);
+        });
         interaction.appendChild(input);
         break;
 
       case "mapping":
         showElement("loading", true);
         var input = this.createInput("button", menuKey, "{{.button.save}}");
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("mapping", "", "")',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("mapping", "", false, 0);
+        });
         interaction.appendChild(input);
 
         var input = this.createInput("button", menuKey, "{{.button.bulkEdit}}");
-        input.setAttribute("onclick", "javascript: bulkEdit()");
+        input.addEventListener("click", function () {
+          bulkEdit();
+        });
         interaction.appendChild(input);
 
         var input = this.createInput("search", "search", "");
         input.setAttribute("id", "searchMapping");
         input.setAttribute("placeholder", "{{.button.search}}");
         input.className = "search";
-        input.setAttribute("onchange", "javascript: searchInMapping()");
+        input.addEventListener("change", function () {
+          searchInMapping();
+        });
         interaction.appendChild(input);
         break;
 
       case "settings":
         var input = this.createInput("button", menuKey, "{{.button.save}}");
-        input.setAttribute("onclick", "javascript: saveSettings();");
+        input.addEventListener("click", function () {
+          saveSettings();
+        });
         interaction.appendChild(input);
 
         var input = this.createInput("button", menuKey, "{{.button.backup}}");
-        input.setAttribute("onclick", "javascript: backup();");
+        input.addEventListener("click", function () {
+          backup();
+        });
         interaction.appendChild(input);
 
         var input = this.createInput("button", menuKey, "{{.button.restore}}");
-        input.setAttribute("onclick", "javascript: restore();");
+        input.addEventListener("click", function () {
+          restore();
+        });
         interaction.appendChild(input);
 
         var wrapper = document.createElement("DIV");
@@ -785,7 +791,9 @@ class ShowContent extends Content {
           menuKey,
           "{{.button.resetLogs}}",
         );
-        input.setAttribute("onclick", "javascript: resetLogs();");
+        input.addEventListener("click", function () {
+          resetLogs();
+        });
         interaction.appendChild(input);
 
         var wrapper = document.createElement("DIV");
@@ -801,9 +809,8 @@ class ShowContent extends Content {
         return;
 
       case "logout":
-        location.reload();
-        document.cookie = "Token= ; expires = Thu, 01 Jan 1970 00:00:00 GMT";
-        break;
+        logout();
+        return;
 
       default:
         break;
@@ -835,57 +842,47 @@ class ShowContent extends Content {
 
         if (menuKey == "mapping") {
           if (element == "{{.mapping.table.chNo}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(1);";
+            cell.onclickHandler = () => sortTable(1);
             cell.tdClassName = "sortThis";
           }
 
           if (element == "{{.mapping.table.channelName}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(3);";
+            cell.onclickHandler = () => sortTable(3);
           }
 
           if (element == "{{.mapping.table.updateChannelNameRegex}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(4);";
+            cell.onclickHandler = () => sortTable(4);
           }
 
           if (element == "{{.mapping.table.playlist}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(5);";
+            cell.onclickHandler = () => sortTable(5);
           }
 
           if (element == "{{.mapping.table.groupTitle}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(6);";
+            cell.onclickHandler = () => sortTable(6);
           }
 
           if (element == "{{.mapping.table.timeshift}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(9);";
+            cell.onclickHandler = () => sortTable(9);
           }
         }
 
         if (menuKey == "filter") {
           if (element == "{{.filter.table.startingChannel}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(0);";
+            cell.onclickHandler = () => sortTable(0);
             cell.tdClassName = "sortThis";
           }
 
           if (element == "{{.filter.table.name}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(1);";
+            cell.onclickHandler = () => sortTable(1);
           }
 
           if (element == "{{.filter.table.type}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(2);";
+            cell.onclickHandler = () => sortTable(2);
           }
 
           if (element == "{{.filter.table.filter}}") {
-            cell.onclick = true;
-            cell.onclickFunction = "javascript: sortTable(3);";
+            cell.onclickHandler = () => sortTable(3);
           }
         }
 
@@ -946,7 +943,7 @@ function createLayout() {
   let keys = getOwnObjProps(obj);
   for (var i = 0; i < keys.length; i++) {
     if (document.getElementById(keys[i])) {
-      document.getElementById(keys[i])!.innerHTML = obj[keys[i]];
+      setMultilineText(document.getElementById(keys[i])!, obj[keys[i]]);
       if (location.protocol === "https:") {
         if (
           keys[i] === "xepg-url" ||
@@ -958,7 +955,7 @@ function createLayout() {
             function (event) {
               const target = event.target as HTMLElement;
               navigator.clipboard
-                .writeText(target.innerText.split(" ")[0])
+                .writeText(target.innerText.split(/\s/)[0])
                 .then(() => {});
             },
             false,
@@ -1015,10 +1012,12 @@ class PopupWindow {
   InteractionID: string = "interaction";
   doc = document.getElementById(this.DocumentID)!;
 
-  createTitle(title: string): any {
+  // translatedTitle is a trusted translation string from the language file
+  // and may contain markup; never pass data to it.
+  createTitle(translatedTitle: string): any {
     let td = document.createElement("TD");
     td.className = "left";
-    td.innerHTML = title + ":";
+    td.innerHTML = translatedTitle + ":";
     return td;
   }
 
@@ -1042,7 +1041,7 @@ class PopupContent extends PopupWindow {
   createHeadline(headline: any): void {
     this.doc.innerHTML = "";
     var element = document.createElement("H3");
-    element.innerHTML = headline.toUpperCase();
+    setText(element, headline.toUpperCase());
     this.doc.appendChild(element);
 
     // Create table
@@ -1116,12 +1115,24 @@ class PopupContent extends PopupWindow {
     return select;
   }
 
-  description(value: string): any {
+  // Adds a description row showing text, e.g. the channel's original name.
+  description(text: string): any {
+    let span = document.createElement("PRE");
+    setText(span, text);
+    this.appendDescription(span);
+  }
+
+  // Adds a description row from a trusted translation string from the
+  // language file, which may contain markup; never pass data to it.
+  descriptionHTML(translatedHtml: string): any {
+    let span = document.createElement("PRE");
+    span.innerHTML = translatedHtml;
+    this.appendDescription(span);
+  }
+
+  appendDescription(span: HTMLElement): any {
     let tr = document.createElement("TR");
     let td = document.createElement("TD");
-    let span = document.createElement("PRE");
-
-    span.innerHTML = value;
 
     tr.appendChild(td);
 
@@ -1181,28 +1192,23 @@ function openPopUp(dataType: any, element: any) {
       content.createHeadline("{{.playlist.playlistType.title}}");
       // Type
       var text: string[] = ["M3U", "HDHomeRun"];
-      var values: string[] = [
-        "javascript: openPopUp('m3u')",
-        "javascript: openPopUp('hdhr')",
-      ];
-      var select = content.createSelect(text, values, "", "type");
-      select.setAttribute("id", "type");
-      select.setAttribute(
-        "onchange",
-        'javascript: changeButtonAction(this, "next", "onclick")',
-      ); // changeButtonAction
-      content.appendRow("{{.playlist.type.title}}", select);
+      var values: string[] = ["m3u", "hdhr"];
+      const playlistTypeSelect = content.createSelect(text, values, "", "type");
+      playlistTypeSelect.setAttribute("id", "type");
+      content.appendRow("{{.playlist.type.title}}", playlistTypeSelect);
 
       // Interaction
       content.createInteraction();
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Next
       var input = content.createInput("button", "next", "{{.button.next}}");
-      input.setAttribute("onclick", 'javascript: openPopUp("m3u")');
+      input.addEventListener("click", function () {
+        openPopUp(playlistTypeSelect.value, undefined);
+      });
       input.setAttribute("id", "next");
       content.addInteraction(input);
       break;
@@ -1242,7 +1248,6 @@ function openPopUp(dataType: any, element: any) {
 
         var dbKey: string = "tuner";
         var select = content.createSelect(text, values, data[dbKey], dbKey);
-        select.setAttribute("onfocus", "javascript: return;");
         content.appendRow("{{.playlist.tuner.title}}", select);
       } else {
         var dbKey: string = "tuner";
@@ -1255,7 +1260,7 @@ function openPopUp(dataType: any, element: any) {
         content.appendRow("{{.playlist.tuner.title}}", input);
       }
 
-      content.description("{{.playlist.tuner.description}}");
+      content.descriptionHTML("{{.playlist.tuner.description}}");
 
       // Interation
       content.createInteraction();
@@ -1267,20 +1272,21 @@ function openPopUp(dataType: any, element: any) {
           "{{.button.delete}}",
         );
         input.className = "delete";
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("m3u", "' + id + '", true, 0)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("m3u", id, true, 0);
+        });
         content.addInteraction(input);
       } else {
         var input = content.createInput("button", "back", "{{.button.back}}");
-        input.setAttribute("onclick", 'javascript: openPopUp("playlist")');
+        input.addEventListener("click", function () {
+          openPopUp("playlist", undefined);
+        });
         content.addInteraction(input);
       }
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Update
@@ -1290,19 +1296,17 @@ function openPopUp(dataType: any, element: any) {
           "update",
           "{{.button.update}}",
         );
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("m3u", "' + id + '", false, 1)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("m3u", id, false, 1);
+        });
         content.addInteraction(input);
       }
 
       // Save
       var input = content.createInput("button", "save", "{{.button.save}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("m3u", "' + id + '", false, 0)',
-      );
+      input.addEventListener("click", function () {
+        savePopupData("m3u", id, false, 0);
+      });
       content.addInteraction(input);
       break;
 
@@ -1341,7 +1345,6 @@ function openPopUp(dataType: any, element: any) {
 
         var dbKey: string = "tuner";
         var select = content.createSelect(text, values, data[dbKey], dbKey);
-        select.setAttribute("onfocus", "javascript: return;");
         content.appendRow("{{.playlist.tuner.title}}", select);
       } else {
         var dbKey: string = "tuner";
@@ -1354,7 +1357,7 @@ function openPopUp(dataType: any, element: any) {
         content.appendRow("{{.playlist.tuner.title}}", input);
       }
 
-      content.description("{{.playlist.tuner.description}}");
+      content.descriptionHTML("{{.playlist.tuner.description}}");
 
       // Interaction
       content.createInteraction();
@@ -1365,21 +1368,22 @@ function openPopUp(dataType: any, element: any) {
           "delete",
           "{{.button.delete}}",
         );
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("hdhr", "' + id + '", true, 0)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("hdhr", id, true, 0);
+        });
         input.className = "delete";
         content.addInteraction(input);
       } else {
         var input = content.createInput("button", "back", "{{.button.back}}");
-        input.setAttribute("onclick", 'javascript: openPopUp("playlist")');
+        input.addEventListener("click", function () {
+          openPopUp("playlist", undefined);
+        });
         content.addInteraction(input);
       }
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Update
@@ -1389,19 +1393,17 @@ function openPopUp(dataType: any, element: any) {
           "update",
           "{{.button.update}}",
         );
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("hdhr", "' + id + '", false, 1)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("hdhr", id, false, 1);
+        });
         content.addInteraction(input);
       }
 
       // Save
       var input = content.createInput("button", "save", "{{.button.save}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("hdhr", "' + id + '", false, 0)',
-      );
+      input.addEventListener("click", function () {
+        savePopupData("hdhr", id, false, 0);
+      });
       content.addInteraction(input);
       break;
 
@@ -1414,33 +1416,28 @@ function openPopUp(dataType: any, element: any) {
         "M3U: " + "{{.filter.type.groupTitle}}",
         "xTeVe: " + "{{.filter.type.customFilter}}",
       ];
-      var values: string[] = [
-        "javascript: openPopUp('group-title')",
-        "javascript: openPopUp('custom-filter')",
-      ];
-      var select = content.createSelect(
+      var values: string[] = ["group-title", "custom-filter"];
+      const filterTypeSelect = content.createSelect(
         text,
         values,
-        "javascript: openPopUp('group-title')",
+        "group-title",
         dbKey,
       );
-      select.setAttribute("id", id);
-      select.setAttribute(
-        "onchange",
-        'javascript: changeButtonAction(this, "next", "onclick");',
-      ); // changeButtonAction
-      content.appendRow("{{.filter.type.title}}", select);
+      filterTypeSelect.setAttribute("id", id);
+      content.appendRow("{{.filter.type.title}}", filterTypeSelect);
 
       // Interaction
       content.createInteraction();
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Next
       var input = content.createInput("button", "next", "{{.button.next}}");
-      input.setAttribute("onclick", 'javascript: openPopUp("group-title")');
+      input.addEventListener("click", function () {
+        openPopUp(filterTypeSelect.value, undefined);
+      });
       input.setAttribute("id", "next");
       content.addInteraction(input);
       break;
@@ -1513,12 +1510,9 @@ function openPopUp(dataType: any, element: any) {
           var values: string[] = groupsM3U["value"];
 
           var select = content.createSelect(text, values, data[dbKey], dbKey);
-          select.setAttribute(
-            "onchange",
-            "javascript: this.className = 'changed'",
-          );
+          markChangedOnChange(select);
           content.appendRow("{{.filter.filterGroup.title}}", select);
-          content.description("{{.filter.filterGroup.description}}");
+          content.descriptionHTML("{{.filter.filterGroup.description}}");
 
           // Case sensetive
           var dbKey: string = "caseSensitive";
@@ -1531,13 +1525,13 @@ function openPopUp(dataType: any, element: any) {
           input.setAttribute("placeholder", "{{.filter.include.placeholder}}");
 
           content.appendRow("{{.filter.include.title}}", input);
-          content.description("{{.filter.include.description}}");
+          content.descriptionHTML("{{.filter.include.description}}");
 
           var dbKey: string = "exclude";
           var input = content.createInput("text", dbKey, data[dbKey]);
           input.setAttribute("placeholder", "{{.filter.exclude.placeholder}}");
           content.appendRow("{{.filter.exclude.title}}", input);
-          content.description("{{.filter.exclude.description}}");
+          content.descriptionHTML("{{.filter.exclude.description}}");
 
           // Preserve M3U Playlist Channel Mapping
           var dbKey: string = "preserveMapping";
@@ -1565,24 +1559,22 @@ function openPopUp(dataType: any, element: any) {
 
       // Delete
       var input = content.createInput("button", "delete", "{{.button.delete}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("filter", "' + id + '", true, 0)',
-      );
+      input.addEventListener("click", function () {
+        savePopupData("filter", id, true, 0);
+      });
       input.className = "delete";
       content.addInteraction(input);
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Save
       var input = content.createInput("button", "save", "{{.button.save}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("filter", "' + id + '", false, 0)',
-      );
+      input.addEventListener("click", function () {
+        savePopupData("filter", id, false, 0);
+      });
       content.addInteraction(input);
 
       break;
@@ -1616,17 +1608,16 @@ function openPopUp(dataType: any, element: any) {
           "delete",
           "{{.button.delete}}",
         );
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("xmltv", "' + id + '", true, 0)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("xmltv", id, true, 0);
+        });
         input.className = "delete";
         content.addInteraction(input);
       }
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Update
@@ -1636,19 +1627,17 @@ function openPopUp(dataType: any, element: any) {
           "update",
           "{{.button.update}}",
         );
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("xmltv", "' + id + '", false, 1)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData("xmltv", id, false, 1);
+        });
         content.addInteraction(input);
       }
 
       // Save
       var input = content.createInput("button", "save", "{{.button.save}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("xmltv", "' + id + '", false, 0)',
-      );
+      input.addEventListener("click", function () {
+        savePopupData("xmltv", id, false, 0);
+      });
       content.addInteraction(input);
       break;
 
@@ -1677,7 +1666,10 @@ function openPopUp(dataType: any, element: any) {
       var input = content.createCheckbox(dbKey);
       input.checked = data[dbKey];
       if (data["defaultUser"] == true) {
-        input.setAttribute("onclick", "javascript: return false");
+        // The default user always keeps web access.
+        input.addEventListener("click", function (event: Event) {
+          event.preventDefault();
+        });
       }
       content.appendRow("{{.users.web.title}}", input);
 
@@ -1716,28 +1708,22 @@ function openPopUp(dataType: any, element: any) {
           "{{.button.delete}}",
         );
         input.className = "delete";
-        input.setAttribute(
-          "onclick",
-          'javascript: savePopupData("' +
-            dataType +
-            '", "' +
-            id +
-            '", true, 0)',
-        );
+        input.addEventListener("click", function () {
+          savePopupData(dataType, id, true, 0);
+        });
         content.addInteraction(input);
       }
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Save
       var input = content.createInput("button", "save", "{{.button.save}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: savePopupData("' + dataType + '", "' + id + '", "false");',
-      );
+      input.addEventListener("click", function () {
+        savePopupData(dataType, id, false, 0);
+      });
       content.addInteraction(input);
 
       break;
@@ -1749,17 +1735,15 @@ function openPopUp(dataType: any, element: any) {
       var input = content.createCheckbox(dbKey);
       input.checked = data[dbKey];
       input.id = "active";
-      //input.setAttribute("onchange", "javascript: this.className = 'changed'")
-      input.setAttribute(
-        "onchange",
-        "javascript: toggleChannelStatus('" + id + "', this)",
-      );
+      input.addEventListener("change", function () {
+        toggleChannelStatus(id);
+      });
       content.appendRow("{{.mapping.active.title}}", input);
 
       // Channel name
       var dbKey: string = "x-name";
       var input = content.createInput("text", dbKey, data[dbKey]);
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       if (BULK_EDIT == true) {
         input.style.border = "solid 1px red";
         input.setAttribute("readonly", "true");
@@ -1772,7 +1756,7 @@ function openPopUp(dataType: any, element: any) {
       var dbKey: string = "x-description";
       var input = content.createInput("text", dbKey, data[dbKey]);
       input.setAttribute("placeholder", "{{.mapping.description.placeholder}}");
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       content.appendRow("{{.mapping.description.title}}", input);
 
       // Update the channel x-name
@@ -1780,10 +1764,7 @@ function openPopUp(dataType: any, element: any) {
         if (data["_uuid.key"] != "") {
           var dbKey: string = "x-update-channel-name";
           var input = content.createCheckbox(dbKey);
-          input.setAttribute(
-            "onchange",
-            "javascript: this.className = 'changed'",
-          );
+          markChangedOnChange(input);
           input.checked = data[dbKey];
           content.appendRow("{{.mapping.updateChannelName.title}}", input);
         }
@@ -1796,9 +1777,11 @@ function openPopUp(dataType: any, element: any) {
         "placeholder",
         "{{.mapping.updateChannelNameRegex.placeholder}}",
       );
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       content.appendRow("{{.mapping.updateChannelNameRegex.title}}", input);
-      content.description("{{.mapping.updateChannelNameRegex.description}}");
+      content.descriptionHTML(
+        "{{.mapping.updateChannelNameRegex.description}}",
+      );
 
       // Channel group regex for updating the channel name
       var dbKey: string = "update-channel-name-by-group-regex";
@@ -1807,19 +1790,19 @@ function openPopUp(dataType: any, element: any) {
         "placeholder",
         "{{.mapping.updateChannelNameByGroupRegex.placeholder}}",
       );
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       content.appendRow(
         "{{.mapping.updateChannelNameByGroupRegex.title}}",
         input,
       );
-      content.description(
+      content.descriptionHTML(
         "{{.mapping.updateChannelNameByGroupRegex.description}}",
       );
 
       // Logo URL (Channel)
       var dbKey: string = "tvg-logo";
       var input = content.createInput("text", dbKey, data[dbKey]);
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       input.setAttribute("id", "channel-icon");
       content.appendRow("{{.mapping.channelLogo.title}}", input);
 
@@ -1828,12 +1811,10 @@ function openPopUp(dataType: any, element: any) {
       var input = content.createCheckbox(dbKey);
       input.checked = data[dbKey];
       input.setAttribute("id", "update-icon");
-      input.setAttribute(
-        "onchange",
-        "javascript: this.className = 'changed'; changeChannelLogo('" +
-          id +
-          "');",
-      );
+      markChangedOnChange(input);
+      input.addEventListener("change", function () {
+        changeChannelLogo(id);
+      });
       content.appendRow("{{.mapping.updateChannelLogo.title}}", input);
 
       // Expand EPG category
@@ -1848,13 +1829,13 @@ function openPopUp(dataType: any, element: any) {
       ];
       var values: string[] = ["", "Kids", "News", "Movie", "Series", "Sports"];
       var select = content.createSelect(text, values, data[dbKey], dbKey);
-      select.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(select);
       content.appendRow("{{.mapping.epgCategory.title}}", select);
 
       // M3U group title
       var dbKey: string = "x-group-title";
       var input = content.createInput("text", dbKey, data[dbKey]);
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       input.dataset.oldValue = data[dbKey];
       content.appendRow("{{.mapping.m3uGroupTitle.title}}", input);
       if (data["group-title"] != undefined) {
@@ -1867,13 +1848,13 @@ function openPopUp(dataType: any, element: any) {
       // Update channel group checkbox
       var dbKey: string = "x-update-channel-group";
       var input = content.createCheckbox(dbKey);
-      input.setAttribute(
-        "onchange",
-        "javascript: toggleGroupUpdateCb('" + id + "', this);",
-      );
+      const updateGroupCb = input as HTMLInputElement;
+      updateGroupCb.addEventListener("change", function () {
+        toggleGroupUpdateCb(id, updateGroupCb);
+      });
       input.checked = data[dbKey];
       content.appendRow("{{.mapping.updateChannelGroup.title}}", input);
-      content.description("{{.mapping.updateChannelGroup.description}}");
+      content.descriptionHTML("{{.mapping.updateChannelGroup.description}}");
 
       // XMLTV file
       var dbKey = "x-xmltv-file";
@@ -1882,10 +1863,10 @@ function openPopUp(dataType: any, element: any) {
       const xmlTvFileSelect = xmlTv.getFiles(data[dbKey]);
       xmlTvFileSelect.setAttribute("name", dbKey);
       xmlTvFileSelect.setAttribute("id", "popup-xmltv");
-      xmlTvFileSelect.setAttribute(
-        "onchange",
-        `javascript: this.className = 'changed'; setXmltvChannel('${id}', this);`,
-      );
+      markChangedOnChange(xmlTvFileSelect);
+      xmlTvFileSelect.addEventListener("change", function () {
+        setXmltvChannel(id, xmlTvFileSelect);
+      });
       content.appendRow("{{.mapping.xmltvFile.title}}", xmlTvFileSelect);
 
       // XMLTV Mapping
@@ -1898,17 +1879,14 @@ function openPopUp(dataType: any, element: any) {
       xmlTvIdInput.setAttribute("list", "xmltv-id-picker-datalist");
       xmlTvIdInput.setAttribute("name", "x-mapping"); // Should stay x-mapping as it will be used in donePopupData to make a server request
       xmlTvIdInput.setAttribute("id", "xmltv-id-picker-input");
-      xmlTvIdInput.setAttribute(
-        "onchange",
-        `javascript: this.className = 'changed'; checkXmltvChannel('${id}', this.value, '${xmlTvFile}');`,
-      );
+      onXmlTvIdChange(xmlTvIdInput, id, xmlTvFile);
       xmlTvIdDatalist.setAttribute("id", "xmltv-id-picker-datalist");
       content.appendRow("{{.mapping.xmltvChannel.title}}", xmlTvIdContainer);
 
       // Timeshift
       var dbKey: string = "x-timeshift";
       var input = content.createInput("text", dbKey, data[dbKey]);
-      input.setAttribute("onchange", "javascript: this.className = 'changed'");
+      markChangedOnChange(input);
       input.setAttribute("placeholder", "{{.mapping.timeshift.placeholder}}");
       input.setAttribute("id", "timeshift");
       content.appendRow("{{.mapping.timeshift.title}}", input);
@@ -1922,12 +1900,14 @@ function openPopUp(dataType: any, element: any) {
         "cancel",
         "{{.button.uploadLogo}}",
       );
-      input.setAttribute("onclick", "javascript: uploadLogo();");
+      input.addEventListener("click", function () {
+        uploadLogo();
+      });
       content.addInteraction(input);
 
       // Abort
       var input = content.createInput("button", "cancel", "{{.button.cancel}}");
-      input.setAttribute("onclick", 'javascript: showElement("popup", false);');
+      closePopUpOnClick(input);
       content.addInteraction(input);
 
       // Finished
@@ -1938,14 +1918,10 @@ function openPopUp(dataType: any, element: any) {
       }
 
       var input = content.createInput("button", "save", "{{.button.done}}");
-      input.setAttribute(
-        "onclick",
-        'javascript: donePopupData("' +
-          dataType +
-          '", "' +
-          ids +
-          '", "false");',
-      );
+      const doneIds = ids.join(",");
+      input.addEventListener("click", function () {
+        donePopupData(dataType, doneIds);
+      });
       content.addInteraction(input);
       break;
 
@@ -2115,10 +2091,7 @@ function setXmltvChannel(epgMapId: string, xmlTvFileSelect: HTMLSelectElement) {
   xmlTvIdInput.setAttribute("list", "xmltv-id-picker-datalist");
   xmlTvIdInput.setAttribute("name", "x-mapping"); // Should stay x-mapping as it will be used in donePopupData to make a server request
   xmlTvIdInput.setAttribute("id", "xmltv-id-picker-input");
-  xmlTvIdInput.setAttribute(
-    "onchange",
-    `javascript: this.className = 'changed'; checkXmltvChannel('${epgMapId}', this.value, '${newXmlTvFile}');`,
-  );
+  onXmlTvIdChange(xmlTvIdInput, epgMapId, newXmlTvFile);
   xmlTvIdInput.classList.add("changed");
   xmlTvIdDatalist.setAttribute("id", "xmltv-id-picker-datalist");
 
@@ -2126,6 +2099,18 @@ function setXmltvChannel(epgMapId: string, xmlTvFileSelect: HTMLSelectElement) {
   xmlTvIdPickerParent.appendChild(xmlTvIdContainer);
 
   checkXmltvChannel(epgMapId, xmlTvIdInput.value, newXmlTvFile);
+}
+
+// Wires up the XMLTV ID picker input of the mapping popup.
+function onXmlTvIdChange(
+  xmlTvIdInput: HTMLInputElement,
+  epgMapId: string,
+  xmlTvFile: string,
+) {
+  markChangedOnChange(xmlTvIdInput);
+  xmlTvIdInput.addEventListener("change", function () {
+    checkXmltvChannel(epgMapId, xmlTvIdInput.value, xmlTvFile);
+  });
 }
 
 function checkXmltvChannel(
@@ -2411,9 +2396,11 @@ function donePopupData(dataType: string, idsStr: string) {
           break;
 
         case "x-name":
-          (
-            document.getElementById(id)!.childNodes[3].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[3]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-category":
@@ -2423,15 +2410,19 @@ function donePopupData(dataType: string, idsStr: string) {
           break;
 
         case "update-channel-name-regex":
-          (
-            document.getElementById(id)!.childNodes[4].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[4]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-group-title":
-          (
-            document.getElementById(id)!.childNodes[6].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[6]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-xmltv-file":
@@ -2443,9 +2434,11 @@ function donePopupData(dataType: string, idsStr: string) {
             input["x-active"] = false;
           }
 
-          (
-            document.getElementById(id)!.childNodes[7].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[7]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-mapping":
@@ -2453,16 +2446,20 @@ function donePopupData(dataType: string, idsStr: string) {
             input["x-active"] = false;
           }
 
-          (
-            document.getElementById(id)!.childNodes[8].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[8]
+              .firstChild as HTMLElement,
+            value,
+          );
 
           break;
 
         case "x-timeshift":
-          (
-            document.getElementById(id)!.childNodes[9].firstChild as HTMLElement
-          ).textContent = value;
+          setText(
+            document.getElementById(id)!.childNodes[9]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         default:

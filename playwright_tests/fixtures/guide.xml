@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+  <channel id="news.one">
+    <display-name>News One</display-name>
+  </channel>
+  <channel id="sports.two">
+    <display-name>O'Brien's Sports</display-name>
+  </channel>
+  <channel id="movies.three">
+    <display-name>Movies "Three"</display-name>
+  </channel>
+  <programme channel="news.one" start="20240101000000 +0000" stop="20240101010000 +0000">
+    <title>Morning News</title>
+  </programme>
+  <programme channel="sports.two" start="20240101000000 +0000" stop="20240101010000 +0000">
+    <title>Match of the Day</title>
+  </programme>
+  <programme channel="movies.three" start="20240101000000 +0000" stop="20240101010000 +0000">
+    <title>Feature Film</title>
+  </programme>
+</tv>
