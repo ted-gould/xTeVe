@@ -42,13 +42,13 @@ type ThisStream struct {
 	URLStreamingServer string
 
 	// Is only used for HLS / M3U8
-	Body             string
-	Duration         float64
-	DynamicBandwidth bool
-	HLS              bool
-	LastSequence     int64
-	M3U8URL          string
-	Sequence         int64
+	Body                 string
+	Duration             float64
+	DynamicBandwidth     bool
+	HLS                  bool
+	LastSequence         int64
+	M3U8URL              string
+	Sequence             int64
 	TimeDiff             float64
 	TimeEnd              time.Time
 	TimeStart            time.Time

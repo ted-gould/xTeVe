@@ -15,7 +15,7 @@ import (
 const (
 	defaultStreamSize = 1 * 1024 * 1024 // 1 MB
 	defaultPort       = 8080
-	numStreams        = 7 // Increased to 7 to include no-metadata test
+	numStreams        = 7    // Increased to 7 to include no-metadata test
 	chunkSize         = 1024 // 1 KB
 	delay             = 10 * time.Millisecond
 )

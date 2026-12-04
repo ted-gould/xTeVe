@@ -40,10 +40,10 @@ type StatusResponse struct {
 
 // TraceCollector listens for OTLP traces.
 type TraceCollector struct {
-	mu          sync.Mutex
-	traces      []string
-	server      *http.Server
-	port        int
+	mu     sync.Mutex
+	traces []string
+	server *http.Server
+	port   int
 }
 
 func (tc *TraceCollector) Start() error {
@@ -916,7 +916,7 @@ func runRepeatedDisconnectTest(streamURLs []string, numTuners int, buffered bool
 func setBuffer(conn *websocket.Conn, mode string, sizeKB int) error {
 	fmt.Printf("Setting buffer to mode=%s, size=%dKB...\n", mode, sizeKB)
 	settings := map[string]interface{}{
-		"buffer":        mode,
+		"buffer":         mode,
 		"buffer.size.kb": sizeKB,
 	}
 	request := map[string]interface{}{"cmd": "saveSettings", "settings": settings}
