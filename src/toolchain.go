@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"io/fs"
 	"log" // Added for log.Printf
@@ -19,7 +20,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"html/template"
 
 	"github.com/avfs/avfs"
 )

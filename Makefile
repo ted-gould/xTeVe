@@ -76,9 +76,21 @@ build-streamer:
 	@echo "--- Building E2E streamer ---"
 	$(GO) build -o streamer_binary ./cmd/e2e-streaming-test/streamer
 
-format-check:
-	@echo "--- Checking formatting ---"
+# Formatting checks. Generated Go files (regexp2go_*.go) are excluded.
+GOFMT = $(shell $(GO) env GOROOT)/bin/gofmt
+GOFMT_FILES = $(shell find . -name '*.go' -not -path './node_modules/*' -not -path './bin/*' -not -path './build/*' -not -path './dist/*' -not -name 'regexp2go_*.go')
+
+gofmt-check:
+	@echo "--- Checking Go formatting (gofmt) ---"
+	@unformatted="$$($(GOFMT) -l $(GOFMT_FILES))"; \
+	if [ -n "$$unformatted" ]; then echo "Not gofmt-formatted (fix with gofmt -w):"; echo "$$unformatted"; fi; \
+	test -z "$$unformatted"
+
+prettier-check:
+	@echo "--- Checking JS/TS formatting (prettier) ---"
 	npx prettier --check "**/*.{js,ts}"
+
+format-check: gofmt-check prettier-check
 
 # Snap target
 snap: build
@@ -92,4 +104,4 @@ clean:
 	@rm -f $(VIDEO_TARGET)
 	@rm -rf $(JS_DIR)
 
-.PHONY: all build test lint e2e-test format-check snap clean
+.PHONY: all build test lint e2e-test gofmt-check prettier-check format-check snap clean
