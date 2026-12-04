@@ -9,6 +9,7 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **Packages**: Always use `sudo` for `apt-get` commands.
 * **Building**:
     * Run `make build` to compile backend and frontend. Output binaries are in `bin/`.
+    * **Formatting**: CI runs `make format-check` (`gofmt-check` for Go, excluding generated `regexp2go_*.go`, plus `prettier-check` for JS/TS). Run `gofmt -w` on every Go file you touch and `make format-check` before committing.
     * **Always run `make build` before running tests** to ensure embedded assets (e.g., compiled TypeScript, generated Go code) are up-to-date.
 * **Artifacts & Scope**:
     * **Do not edit**: Files in `bin/`, `build/`, `dist/`, `node_modules/`, or generated files like `src/internal/m3u-parser/regexp2go_*.go`.
@@ -63,12 +64,28 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **File Uploads**: Strictly validate file extensions and content types. Sanitize filenames to prevent path traversal.
     * **Host Header**: Never store a request's `Host` in global state. `System.Domain` is the configured address (`setConfiguredDomain`, from `HostName`/`HostIP`) and is used for shared or stored output (the M3U file, image cache, logo URLs). Responses use `requestDomain(r)` (validated `Host`, falling back to `System.Domain`), passed explicitly as a `domain` parameter (e.g. `buildM3UToWriter`, `getLineup`, `createStreamingURL`, `webAddresses`).
     * **Network**:
-        * **SSRF**: Block loopback and link-local addresses.
+        * **SSRF**: Make every outbound request with `NewHTTPClient()`; never build an `http.Client` or `http.Transport` directly. Its dialer checks the resolved IP in `Control` (`ssrfControl`), so DNS rebinding and redirect hops are covered. Loopback, link-local and unspecified addresses are always refused unless `XTEVE_ALLOW_LOOPBACK` is set; the opt-in `Settings.BlockPrivateNetworks` also refuses RFC1918, CGNAT `100.64.0.0/10` and IPv6 ULA. `errSSRFBlocked` errors are never retried.
+        * **Trusted URLs**: Only URLs the user typed into settings (provider M3U, XMLTV, HDHomeRun tuner) may be exempted from `BlockPrivateNetworks`, via `withTrustedURL(ctx, url)`. Never exempt URLs read from file content (stream, segment, logo URLs) or redirect targets.
+        * **Settings on other goroutines**: Code that runs on a transport goroutine (dialers, `Control` hooks) must not read `Settings` directly; snapshot the value into the request context on the caller's goroutine (see `ssrfPolicyTransport`).
         * **IP Resolution**: `getClientIP` prioritizes `X-Real-IP` then `X-Forwarded-For` only when the request originates from a private/loopback address.
 * **DoS Prevention**:
     * **WebSockets**: Enforce a 32MB read limit (`conn.SetReadLimit(33554432)`).
-    * **File Downloads**: Stream files using `io.Copy` or `http.ServeFile`; do not read entire files into memory.
+    * **File Downloads**: Stream files using `io.Copy`, `http.ServeFile` or `http.ServeContent`; do not read entire files into memory. When serving from a folder, take only `filepath.Base` of the request path, `os.Open` + `Stat` and return 404 unless `Mode().IsRegular()`, and set `X-Content-Type-Options: nosniff` (see `serveImageFile`). Served images keep the sandbox CSP.
     * **Rate Limiting**: Use Fixed Window or Token Bucket algorithms; avoid naive "last seen" updates that ban legitimate active users.
+
+## Untrusted Upstream Data
+Provider M3U/M3U8/XMLTV files, stream, segment and image servers, and everything they send (bodies, URLs inside them, `Content-Disposition`, `Content-Length`, `Range` handling) are attacker-controlled. Every change that touches them must keep these rules, and add a regression test that feeds the hostile case.
+* **Bound every read**: Wrap bodies in `io.LimitReader(r, limit+1)` and fail when more than `limit` arrives; never trust `Content-Length` or a server honouring `Range`. Existing limits: `maxPlaylistDownloadSize` (32MB), `maxSegmentDownloadSize` (64MB, `readLimitedSegment`), `maxImageSize` (10MB), `maxProviderDownloadSize` (also applied to *decompressed* gzip), `TailCacheSize`.
+* **Bound every wait**: The shared transport sets `ResponseHeaderTimeout` (15s). Long-lived stream bodies are read through `newIdleTimeoutReader` (30s with no data aborts, then the normal retry path runs). One-off downloads use `context.WithTimeout`. A new upstream read must not be able to hold a tuner slot or goroutine forever.
+* **Bound every loop and number**: Values from upstream that drive loops, sleeps or retries are validated and capped: HLS playlist-to-playlist hops (`maxPlaylistHops`, reset when a media segment completes), segment durations (`parseSegmentDuration` rejects NaN/Inf/negative and clamps to 60s), redirects (10). Always reject NaN/Inf when parsing floats from untrusted input.
+* **No panics on bad input**: A panic in a stream goroutine kills the whole process. Never discard errors from constructors such as `http.NewRequestWithContext` (`req, _ :=`); return the error instead. Parse headers with the standard library (`mime.ParseMediaType`, `url.Parse`), not hand-rolled `strings.Split`/index arithmetic, and reduce any server-supplied filename with `filepath.Base` (normalise `\` first) and reject `.`/`..`.
+* **Failed constructors**: When a call such as `Create`/`Open` returns an error, do not use or `Close` the returned value.
+* **Response bodies**: Close `resp.Body` on every path, including non-2xx responses that are retried and errors that come with a non-nil `resp`. `206 Partial Content` is a success when a `Range` was sent.
+* **Locks**: Never hold a mutex across network I/O to an untrusted server; snapshot the work under the lock, do the I/O unlocked, then merge results under the lock (see `imgcache` `Caching`).
+* **Caching fetched content**: Only cache allow-listed extensions (`imgcache.allowedImageExts`) so attacker-chosen types such as `.html` are never served from xTeVe's origin, and write via `os.CreateTemp` + `os.Rename`.
+* **Generating line-based formats**: Every value interpolated into M3U output goes through `sanitizeM3UValue` (CR/LF and `"` neutralised) so it cannot break out of an attribute or inject lines. Apply the same idea to any other text format we emit.
+* **Parsing line-based formats**: Recognise tags (`#EXTINF`, `#EXTGRP:`, ...) only at the start of a line (after optional spaces/tabs). Never `strings.Split` or regex-search a whole file for a tag token: the token inside a channel name is data (see `splitChannelBlocks`, `findExtGrp`).
+* **Secrets in logs**: Stream and provider URLs routinely carry credentials in the query string or userinfo. Log URLs only through `redactURL`, and playlists only through `summarizeM3U8`, at every debug level. Never log a raw URL, request URL or playlist body.
 
 ## Performance & Memory Optimization
 * **Allocations**:
@@ -90,6 +107,8 @@ This file consolidates critical learnings, architectural decisions, security gui
     * Use `t.Cleanup` to restore global state (`Settings`, `System`) after tests.
     * Explicitly reset singletons like `filecache.Reset()`.
     * Tests involving `authentication.Init` must use `os.MkdirTemp` for isolation.
+* **Tunable Limits**: Limits and timeouts that tests need to shorten (`maxSegmentDownloadSize`, `maxHLSSegmentDuration`, `streamIdleReadTimeout`, `responseHeaderTimeout`, ...) are package-level `var`s (not `const`). Tests override them and restore them with `t.Cleanup`; a test that changes a transport setting builds a fresh client with `newHTTPClientWithTransport(newXTeVeTransport())` instead of mutating the shared one.
+* **Flakiness**: Do not assert on state that background cleanup may remove (e.g. the stream buffer folder after the client disconnects); capture what you need before triggering the teardown. Run new concurrency/streaming tests with `-count=50 -race` before relying on them.
 * **Integration**:
     * Run integration tests in `cmd/e2e-streaming-test`.
     * Mock WebDAV data using `map[string]string`.
