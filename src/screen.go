@@ -32,7 +32,6 @@ func showInfo(str string) {
 		WebScreenLog.Mu.Lock()
 		defer WebScreenLog.Mu.Unlock()
 
-		logMsg = strings.Replace(logMsg, " ", "&nbsp;", -1)
 		WebScreenLog.Log = append(WebScreenLog.Log, time.Now().Format("2006-01-02 15:04:05")+" "+logMsg)
 		logCleanUp()
 	}
@@ -60,7 +59,6 @@ func showDebug(str string, level int) {
 
 		WebScreenLog.Mu.Lock()
 		defer WebScreenLog.Mu.Unlock()
-		logMsg = strings.Replace(logMsg, " ", "&nbsp;", -1)
 		WebScreenLog.Log = append(WebScreenLog.Log, time.Now().Format("2006-01-02 15:04:05")+" "+logMsg)
 		logCleanUp()
 	}

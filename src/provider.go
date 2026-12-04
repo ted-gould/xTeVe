@@ -249,7 +249,10 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 		return
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "GET", providerURL, nil)
+	// The provider URL (M3U, XMLTV or HDHomeRun tuner) was entered by the user,
+	// so its host is exempt from Settings.BlockPrivateNetworks. Redirects to
+	// other hosts are still checked.
+	req, err := http.NewRequestWithContext(withTrustedURL(ctx, providerURL), "GET", providerURL, nil)
 	if err != nil {
 		return
 	}

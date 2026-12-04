@@ -190,11 +190,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.0'
+      - name: Check Go formatting (gofmt)
+        run: make gofmt-check
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '20'
       - name: Install dependencies
         run: npm install
-      - name: Check formatting
-        run: make format-check
+      - name: Check JS/TS formatting (prettier)
+        run: make prettier-check

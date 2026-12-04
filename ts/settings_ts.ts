@@ -25,10 +25,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createInput("text", "update", data.toString());
         input.setAttribute("placeholder", "{{.settings.update.placeholder}}");
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -45,10 +42,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.streamMaxRetries.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -65,10 +59,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.streamRetryDelay.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -85,10 +76,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.backupPath.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -102,10 +90,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createInput("text", "temp.path", data);
         input.setAttribute("placeholder", "{{.settings.tmpPath.placeholder}}");
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -122,10 +107,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.userAgent.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -142,10 +124,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.bufferSegments.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -162,10 +141,7 @@ class SettingsCategory {
           "placeholder",
           "{{.settings.bufferTimeout.placeholder}}",
         );
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -180,10 +156,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -197,10 +170,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -214,10 +184,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -231,10 +198,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -248,10 +212,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -265,10 +226,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -282,10 +240,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -299,10 +254,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -316,10 +268,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -333,10 +282,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -350,10 +296,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -367,10 +310,21 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
+        tdRight.appendChild(input);
+
+        setting.appendChild(tdLeft);
+        setting.appendChild(tdRight);
+        break;
+
+      case "blockPrivateNetworks":
+        var tdLeft = document.createElement("TD");
+        tdLeft.innerHTML = "{{.settings.blockPrivateNetworks.title}}" + ":";
+
+        var tdRight = document.createElement("TD");
+        var input = content.createCheckbox(settingsKey);
+        input.checked = data;
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -384,10 +338,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -401,10 +352,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -418,10 +366,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createCheckbox(settingsKey);
         input.checked = data;
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -438,10 +383,7 @@ class SettingsCategory {
         var values: any[] = SERVER["ipAddressesV4Host"];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -454,10 +396,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createInput("text", "hostName", data);
         input.setAttribute("placeholder", "{{.settings.hostName.placeholder}}");
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
         setting.appendChild(tdLeft);
         setting.appendChild(tdRight);
@@ -476,10 +415,7 @@ class SettingsCategory {
         }
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -495,10 +431,7 @@ class SettingsCategory {
         var values: any[] = ["PMS", "XEPG"];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -532,10 +465,7 @@ class SettingsCategory {
         ];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -551,10 +481,7 @@ class SettingsCategory {
         var values: any[] = ["5", "10", "20", "30", "40", "50"];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -590,10 +517,7 @@ class SettingsCategory {
         ];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -614,10 +538,7 @@ class SettingsCategory {
         var values: any[] = ["-", "xteve", "ffmpeg", "vlc"];
 
         var select = content.createSelect(text, values, data, settingsKey);
-        select.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(select);
         tdRight.appendChild(select);
 
         setting.appendChild(tdLeft);
@@ -631,10 +552,7 @@ class SettingsCategory {
         var tdRight = document.createElement("TD");
         var input = content.createInput("text", "udpxy", data);
         input.setAttribute("placeholder", "{{.settings.udpxy.placeholder}}");
-        input.setAttribute(
-          "onchange",
-          "javascript: this.className = 'changed'",
-        );
+        markChangedOnChange(input);
         tdRight.appendChild(input);
 
         setting.appendChild(tdLeft);
@@ -655,6 +573,10 @@ class SettingsCategory {
 
       case "disallowURLDuplicates":
         text = "{{.settings.disallowURLDuplicates.description}}";
+        break;
+
+      case "blockPrivateNetworks":
+        text = "{{.settings.blockPrivateNetworks.description}}";
         break;
 
       case "authentication.web":
@@ -882,7 +804,7 @@ settingsCategory.push(
 settingsCategory.push(
   new SettingsCategoryItem(
     "{{.settings.misc.title}}",
-    "defaultMissingEPG,enableMappedChannels,disallowURLDuplicates",
+    "defaultMissingEPG,enableMappedChannels,disallowURLDuplicates,blockPrivateNetworks",
   ),
 );
 

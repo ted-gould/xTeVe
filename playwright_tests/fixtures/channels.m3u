@@ -1,0 +1,7 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="news.one" tvg-name="News One" tvg-logo="" group-title="News",News One
+http://127.0.0.1:9/news-one
+#EXTINF:-1 tvg-id="sports.two" tvg-name="O'Brien's Sports" tvg-logo="" group-title="Sports",O'Brien's Sports
+http://127.0.0.1:9/sports-two
+#EXTINF:-1 tvg-id="movies.three" tvg-name="Movies \"Three\"" tvg-logo="" group-title="Movies",Movies "Three"
+http://127.0.0.1:9/movies-three

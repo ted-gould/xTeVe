@@ -36,3 +36,11 @@ function login() {
 
   form.submit();
 }
+
+// Entry point for login.html and create-first-user.html. Kept out of the HTML
+// because the Content-Security-Policy forbids inline event handlers.
+document.addEventListener("DOMContentLoaded", function () {
+  document.getElementById("submit")!.addEventListener("click", function () {
+    login();
+  });
+});

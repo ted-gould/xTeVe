@@ -8,12 +8,6 @@ import (
 
 // SystemStruct : Contains all System Information
 type SystemStruct struct {
-	Addresses struct {
-		DVR string
-		M3U string
-		XML string
-	}
-
 	APIVersion          string
 	AppName             string
 	ARCH                string
@@ -24,8 +18,10 @@ type SystemStruct struct {
 	DBVersion           string
 	Dev                 bool
 	DeviceID            string
-	Domain              string
-	PlexChannelLimit    int
+	// Domain is the configured host[:port], advertised in shared and stored
+	// output. Responses use requestDomain(r) instead; never set it from a request.
+	Domain           string
+	PlexChannelLimit int
 
 	File struct {
 		Authentication    string
@@ -287,6 +283,7 @@ type SettingsStruct struct {
 	CacheImages           bool     `json:"cache.images"`
 	ClearXMLTVCache       bool     `json:"clearXMLTVCache"`
 	DefaultMissingEPG     string   `json:"defaultMissingEPG"`
+	BlockPrivateNetworks  bool     `json:"blockPrivateNetworks"`
 	DisallowURLDuplicates bool     `json:"disallowURLDuplicates"`
 	EnableMappedChannels  bool     `json:"enableMappedChannels"`
 	EpgSource             string   `json:"epgSource"`

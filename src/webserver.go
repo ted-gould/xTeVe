@@ -196,7 +196,8 @@ func Index(w http.ResponseWriter, r *http.Request) {
 	var path = r.URL.Path
 	var debug string
 
-	setGlobalDomain(r.Host)
+	// Advertise the host this client used; see requestDomain.
+	var domain = requestDomain(r)
 
 	debug = fmt.Sprintf("Web Server Request:Path: %s", path)
 	showDebug(debug, 2)
@@ -220,7 +221,7 @@ func Index(w http.ResponseWriter, r *http.Request) {
 	case "/discover.json":
 		_, childSpan := otel.Tracer("webserver").Start(r.Context(), "discover")
 		defer childSpan.End()
-		response, err = getDiscover()
+		response, err = getDiscover(domain)
 		if err != nil {
 			childSpan.RecordError(err)
 		}
@@ -245,7 +246,7 @@ func Index(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		response, err = getLineup()
+		response, err = getLineup(domain)
 		if err != nil {
 			childSpan.RecordError(err)
 		}
@@ -253,7 +254,7 @@ func Index(w http.ResponseWriter, r *http.Request) {
 	case "/device.xml", "/capability":
 		_, childSpan := otel.Tracer("webserver").Start(r.Context(), "capability")
 		defer childSpan.End()
-		response, err = getCapability()
+		response, err = getCapability(domain)
 		if err != nil {
 			childSpan.RecordError(err)
 		}
@@ -261,7 +262,7 @@ func Index(w http.ResponseWriter, r *http.Request) {
 	default:
 		_, childSpan := otel.Tracer("webserver").Start(r.Context(), "default")
 		defer childSpan.End()
-		response, err = getCapability()
+		response, err = getCapability(domain)
 		if err != nil {
 			childSpan.RecordError(err)
 		}
@@ -368,7 +369,7 @@ func xTeVe(w http.ResponseWriter, r *http.Request) {
 	var path = strings.TrimPrefix(r.URL.Path, "/")
 	var groups = []string{}
 
-	setGlobalDomain(r.Host)
+	var domain = requestDomain(r)
 
 	if strings.Contains(path, "xmltv/") {
 		requestType = "xml"
@@ -454,7 +455,7 @@ func xTeVe(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 
 		bw := bufio.NewWriter(w)
-		err = buildM3UToWriter(bw, groups)
+		err = buildM3UToWriter(bw, groups, domain)
 		if err != nil {
 			childSpan.RecordError(err)
 			ShowError(err, 000)
@@ -602,6 +603,68 @@ func getClientIP(r *http.Request) string {
 	return host
 }
 
+var errSessionExpired = errors.New("Session has expired")
+
+func webAuthenticationRequired() bool {
+	return !System.ConfigurationWizard && Settings.AuthenticationWEB
+}
+
+// webSocketSession is the web UI session of one WebSocket connection.
+//
+// It is authenticated once, on the handshake, from the HttpOnly Token cookie.
+// That rotates the token, and the new one is set as a cookie on the handshake
+// response because WebSocket messages cannot set cookies. Messages are then
+// authorized against the session without rotating it again, so the browser's
+// cookie stays valid for the next connection. The token is never sent to page
+// script, and is not accepted from the URL, where it would leak into logs.
+type webSocketSession struct {
+	token string
+	err   error
+}
+
+func newWebSocketSession(w http.ResponseWriter, r *http.Request) *webSocketSession {
+	session := &webSocketSession{err: errSessionExpired}
+	if !webAuthenticationRequired() {
+		return session
+	}
+
+	cookie, err := r.Cookie("Token")
+	if err != nil {
+		return session
+	}
+
+	token, err := authentication.CheckTheValidityOfTheToken(cookie.Value)
+	if err != nil {
+		session.err = err
+		return session
+	}
+
+	authentication.SetCookieToken(w, token, Settings.TLSMode)
+	session.token, session.err = token, nil
+	return session
+}
+
+// authorize checks the session may use the web UI. Authentication can be
+// switched on while a connection is open, so this is checked per message.
+func (s *webSocketSession) authorize() error {
+	if !webAuthenticationRequired() {
+		return nil
+	}
+	if s.err != nil {
+		return s.err
+	}
+	return checkAuthorizationLevel(s.token, "authentication.web")
+}
+
+// Logout : POST /web/logout ends the web UI session, server-side and in the browser.
+func Logout(w http.ResponseWriter, r *http.Request) {
+	for _, cookie := range r.CookiesNamed("Token") {
+		authentication.RemoveToken(cookie.Value)
+	}
+	authentication.ClearCookieToken(w, Settings.TLSMode)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // WS : Web Sockets /ws/
 func WS(w http.ResponseWriter, r *http.Request) {
 	var err error
@@ -611,6 +674,10 @@ func WS(w http.ResponseWriter, r *http.Request) {
 	// }
 
 	u := websocket.Upgrader{ReadBufferSize: 1024, WriteBufferSize: 1024}
+
+	// Authenticate before upgrading: the rotated session cookie can only be
+	// set on the handshake response (w.Header() is passed to Upgrade).
+	session := newWebSocketSession(w, r)
 
 	conn, err := u.Upgrade(w, r, w.Header())
 
@@ -627,7 +694,7 @@ func WS(w http.ResponseWriter, r *http.Request) {
 	// Security: Limit WebSocket message size to 32MB to prevent DoS (Unrestricted Resource Consumption)
 	conn.SetReadLimit(33554432)
 
-	setGlobalDomain(r.Host)
+	var domain = requestDomain(r)
 
 	for {
 		var request RequestStruct
@@ -650,35 +717,19 @@ func WS(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("Received command: %s", request.Cmd)
 
-		if !System.ConfigurationWizard {
-			switch Settings.AuthenticationWEB {
-			// Token Authentication
-			case true:
-				var token string
-				tokens, ok := r.URL.Query()["Token"]
+		if err := session.authorize(); err != nil {
+			response.Status = false
+			response.Reload = true
+			response.Error = err.Error()
 
-				if !ok || len(tokens[0]) < 1 {
-					token = "-"
-				} else {
-					token = tokens[0]
-				}
-
-				newToken, err := tokenAuthentication(token)
-				if err != nil {
-					response.Status = false
-					response.Reload = true
-					response.Error = err.Error()
-					request.Cmd = "-"
-
-					if errWrite := conn.WriteJSON(&response); errWrite != nil {
-						log.Printf("Error writing JSON response (token auth failed): %v", errWrite)
-						break // Exit loop
-					}
-					continue // Continue to next message
-				}
-				response.Token = newToken
-				response.Users, _ = authentication.GetAllUserData()
+			if errWrite := conn.WriteJSON(&response); errWrite != nil {
+				log.Printf("Error writing JSON response (token auth failed): %v", errWrite)
+				break // Exit loop
 			}
+			continue // Continue to next message
+		}
+		if webAuthenticationRequired() {
+			response.Users, _ = authentication.GetAllUserData()
 		}
 
 		switch request.Cmd {
@@ -686,7 +737,7 @@ func WS(w http.ResponseWriter, r *http.Request) {
 		case "getServerConfig":
 			// response.Config = Settings
 		case "updateLog":
-			(&response).setDefaultResponseData(false)
+			(&response).setDefaultResponseData(false, domain)
 			if errWrite := conn.WriteJSON(&response); errWrite != nil {
 				log.Printf("Error writing JSON response (updateLog): %v", errWrite)
 				break // Exit loop
@@ -800,7 +851,7 @@ func WS(w http.ResponseWriter, r *http.Request) {
 			file, errNew := xteveBackup()
 			err = errNew
 			if err == nil {
-				response.OpenLink = fmt.Sprintf("%s://%s/download/%s", System.ServerProtocol.WEB, System.Domain, file)
+				response.OpenLink = fmt.Sprintf("%s://%s/download/%s", System.ServerProtocol.WEB, domain, file)
 			}
 		case "xteveRestore":
 			WebScreenLog.Mu.Lock()
@@ -865,7 +916,7 @@ func WS(w http.ResponseWriter, r *http.Request) {
 			response.Settings = Settings
 		}
 
-		(&response).setDefaultResponseData(true)
+		(&response).setDefaultResponseData(true, domain)
 		if System.ConfigurationWizard {
 			response.ConfigurationWizard = System.ConfigurationWizard
 		}
@@ -925,8 +976,6 @@ func Web(w http.ResponseWriter, r *http.Request) {
 	var contentType, file string
 
 	var language LanguageUI
-
-	setGlobalDomain(r.Host)
 
 	// Load language file
 	var languageFile = fmt.Sprintf("html/lang/%s.json", Settings.Language)
@@ -1171,14 +1220,7 @@ func API(w http.ResponseWriter, r *http.Request) {
 			}
 	*/
 
-	// Note: We intentionally avoid calling setGlobalDomain(r.Host) here to prevent overwriting
-	// global state during concurrent requests or tests. setGlobalDomain sets System.Domain,
-	// which is a global variable. In a real server this is refreshed on every request based on
-	// the Host header, but in tests this can cause race conditions or incorrect values if
-	// requests are made with different Host headers.
-	// However, the original code called it. If we remove it, we must ensure System.Domain is correct.
-	// For now, we'll leave it as is, but be aware of side effects in tests.
-	setGlobalDomain(r.Host)
+	var domain = requestDomain(r)
 	var request APIRequestStruct
 	var response APIResponseStruct
 
@@ -1273,10 +1315,10 @@ func API(w http.ResponseWriter, r *http.Request) {
 		response.StreamsAll = int64(len(Data.Streams.All))
 		response.StreamsXepg = int64(Data.XEPG.XEPGCount)
 		response.EpgSource = Settings.EpgSource
-		response.URLDvr = System.Domain
-		response.URLM3U = System.ServerProtocol.M3U + "://" + System.Domain + "/m3u/xteve.m3u"
-		response.URLWebDAV = System.ServerProtocol.WEB + "://" + System.Domain + "/dav/"
-		response.URLXepg = System.ServerProtocol.XML + "://" + System.Domain + "/xmltv/xteve.xml"
+		response.URLDvr = domain
+		response.URLM3U = System.ServerProtocol.M3U + "://" + domain + "/m3u/xteve.m3u"
+		response.URLWebDAV = System.ServerProtocol.WEB + "://" + domain + "/dav/"
+		response.URLXepg = System.ServerProtocol.XML + "://" + domain + "/xmltv/xteve.xml"
 		response.OtelExporterType = os.Getenv("OTEL_EXPORTER_TYPE")
 		response.OtelExporterEndpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 		response.WebDAV = getWebDAVStatus()
@@ -1401,13 +1443,12 @@ func Download(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (rs *ResponseStruct) setDefaultResponseData(data bool) {
+// domain is the host the browser used; see requestDomain.
+func (rs *ResponseStruct) setDefaultResponseData(data bool, domain string) {
 	// Always transfer the following Data to the Client
 	rs.ClientInfo.ARCH = System.ARCH
 	rs.ClientInfo.EpgSource = Settings.EpgSource
-	rs.ClientInfo.DVR = System.Addresses.DVR
-	rs.ClientInfo.M3U = System.Addresses.M3U
-	rs.ClientInfo.XML = System.Addresses.XML
+	rs.ClientInfo.DVR, rs.ClientInfo.M3U, rs.ClientInfo.XML = webAddresses(domain)
 	rs.ClientInfo.OS = System.OS
 	rs.ClientInfo.Streams = fmt.Sprintf("%d / %d", len(Data.Streams.Active), len(Data.Streams.All))
 	rs.ClientInfo.UUID = Settings.UUID
@@ -1464,7 +1505,7 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src * data:; font-src 'self' data:; connect-src 'self'; media-src *; object-src 'none';")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data:; font-src 'self' data:; connect-src 'self'; media-src *; object-src 'none';")
 
 		if Settings.TLSMode {
 			w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
@@ -1513,6 +1554,7 @@ func newHTTPHandler() http.Handler {
 	handleFunc("/m3u/", xTeVe)
 	handleFunc("/data/", WS)
 	handleFunc("/web/", Web)
+	handleFunc("POST /web/logout", Logout)
 	handleFunc("/download/", Download)
 	handleFunc("/api/", API)
 	handleFunc("/images/", Images)

@@ -372,6 +372,10 @@
       "title": "Updates all files at startup",
       "description": "Updates all playlists, tuner and XMLTV files at startup."
     },
+    "blockPrivateNetworks": {
+      "title": "Block private network addresses",
+      "description": "If enabled, stream, HLS segment, redirect and logo URLs taken from playlists and XMLTV files may not point to private network addresses (10.x, 172.16-31.x, 192.168.x, 100.64.0.0/10, IPv6 fc00::/7). This stops a malicious playlist from making xTeVe access your router, NAS or other devices on your LAN.<br>The hosts of playlist, XMLTV and HDHomeRun tuner URLs you entered yourself are exempt, but streams they list are not: leave this disabled if your channels come from a tuner or IPTV server on your LAN."
+    },
     "cacheImages": {
       "title": "Image Caching",
       "description": "All images from the XMLTV file are cached, allowing faster rendering of the grid in the client.<br>Downloading the images may take a while and will be done in the background."

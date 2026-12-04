@@ -30,10 +30,10 @@ func pcrPkt(pos int) []byte {
 	pkt := make([]byte, mpegts.PacketSize)
 	pkt[0] = mpegts.SyncByte
 	pkt[1] = 0x01
-	pkt[2] = 0x00                     // PID 0x0100
-	pkt[3] = 0x30 | byte(pos&0x0F)    // adaptation_field_control = 11 (both)
-	pkt[4] = 7                         // adaptation field length
-	pkt[5] = 0x10                      // PCR_flag
+	pkt[2] = 0x00                  // PID 0x0100
+	pkt[3] = 0x30 | byte(pos&0x0F) // adaptation_field_control = 11 (both)
+	pkt[4] = 7                     // adaptation field length
+	pkt[5] = 0x10                  // PCR_flag
 	base := int64(pos)
 	pkt[6] = byte(base >> 25)
 	pkt[7] = byte(base >> 17)
@@ -218,18 +218,18 @@ func TestPCRDeduplication_TrailingNonPCRPackets(t *testing.T) {
 
 	// Build the canonical packet table.
 	pkts := [][]byte{
-		pcrPkt(0),   // 0  PCR=0
-		noPCRPkt(1), // 1
-		pcrPkt(2),   // 2  PCR=2
-		noPCRPkt(3), // 3
-		noPCRPkt(4), // 4
-		pcrPkt(5),   // 5  PCR=5  ← end of conn 1 (PacketsAfterLastPCR=0)
-		noPCRPkt(6), // 6
-		pcrPkt(7),   // 7  PCR=7
-		noPCRPkt(8), // 8          ← end of conn 2 (PacketsAfterLastPCR=1)
-		pcrPkt(9),   // 9  PCR=9
-		noPCRPkt(10),// 10
-		noPCRPkt(11),// 11         ← end of conn 3
+		pcrPkt(0),    // 0  PCR=0
+		noPCRPkt(1),  // 1
+		pcrPkt(2),    // 2  PCR=2
+		noPCRPkt(3),  // 3
+		noPCRPkt(4),  // 4
+		pcrPkt(5),    // 5  PCR=5  ← end of conn 1 (PacketsAfterLastPCR=0)
+		noPCRPkt(6),  // 6
+		pcrPkt(7),    // 7  PCR=7
+		noPCRPkt(8),  // 8          ← end of conn 2 (PacketsAfterLastPCR=1)
+		pcrPkt(9),    // 9  PCR=9
+		noPCRPkt(10), // 10
+		noPCRPkt(11), // 11         ← end of conn 3
 	}
 
 	tmpSeg := 1

@@ -49,7 +49,6 @@ func run() error {
 	return nil
 }
 
-
 func startXteve() (*exec.Cmd, error) {
 	fmt.Println("Starting xteve server...")
 	// Build the xteve binary first

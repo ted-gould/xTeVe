@@ -796,6 +796,11 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 	return false, nil
 }
 
+// maxPlaylistHops is the number of consecutive playlist-to-playlist fetches
+// (e.g. master -> variant) allowed without any media segment being produced.
+// It stops untrusted playlists that reference themselves or each other.
+const maxPlaylistHops = 5
+
 // Limit the playlist download size to 32MB to prevent DoS
 var maxPlaylistDownloadSize int64 = 33554432
 
@@ -852,6 +857,14 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 		return err
 	}
 
+	stream.PlaylistHops++
+	if stream.PlaylistHops > maxPlaylistHops {
+		err := fmt.Errorf("HLS playlist loop: %d playlist fetches without a media segment", stream.PlaylistHops)
+		ShowError(err, 4050)
+		addErrorToStream(err)
+		return err
+	}
+
 	stream.Body = string(body)
 	stream.HLS = true
 	stream.M3U8URL = currentURL
@@ -867,6 +880,11 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 		client := NewHTTPClient()
 
 		for _, segment := range stream.Segment {
+			// Only media segments carry a duration; skip playlist entries
+			// (the playlist being processed and selected variants).
+			if segment.Duration <= 0 {
+				continue
+			}
 			var body []byte
 			var err error
 
@@ -1054,6 +1072,18 @@ type tsStreamState struct {
 // skip the retry sleep so the reconnect happens immediately.
 const shortLivedConnThreshold = 60 * time.Second
 
+// defaultStreamIdleReadTimeout is how long handleTSStream waits for any body
+// bytes from the upstream server before aborting the read. Streams are
+// long-lived, so this is an idle timeout, not a whole-request timeout.
+const defaultStreamIdleReadTimeout = 30 * time.Second
+
+// streamIdleReadTimeout is read at the start of each handleTSStream call.
+// Tests may override it.
+var streamIdleReadTimeout = defaultStreamIdleReadTimeout
+
+// errStreamIdleTimeout is returned when no stream bytes arrive within streamIdleReadTimeout.
+var errStreamIdleTimeout = errors.New("stream idle timeout: no data received from upstream")
+
 func handleTSStreamError(err error, bufferFile avfs.File, fileSize int, retries *int, tmpFile string, tmpSegment *int, stream *ThisStream, playlistID string, streamID int, bandwidth *BandwidthCalculation, addErrorToStream func(err error), connectedAt time.Time) bool {
 	if err != io.EOF {
 		if Settings.StreamRetryEnabled && *retries < Settings.StreamMaxRetries {
@@ -1182,7 +1212,10 @@ func (stream *ThisStream) handleTSStream(ctx context.Context, resp *http.Respons
 	parser := mpegts.NewParser()
 	packetBuf := make([]byte, mpegts.PacketSize)
 
-	defer resp.Body.Close()
+	// Abort reads from an upstream that stops sending data, so the normal
+	// error/retry path runs instead of holding the tuner slot forever.
+	body := newIdleTimeoutReader(resp.Body, streamIdleReadTimeout, errStreamIdleTimeout)
+	defer body.Close()
 	var lastBufferingFile string
 	for {
 		if fileSize == 0 && tmpFile != lastBufferingFile {
@@ -1191,7 +1224,7 @@ func (stream *ThisStream) handleTSStream(ctx context.Context, resp *http.Respons
 			lastBufferingFile = tmpFile
 		}
 
-		n, err := resp.Body.Read(buffer)
+		n, err := body.Read(buffer)
 		if n > 0 {
 			stream.TotalBytesDownloaded += int64(n)
 			if _, err := parser.Write(buffer[:n]); err != nil {
@@ -1379,6 +1412,7 @@ func completeTSsegment(playlistID string, streamID int, stream *ThisStream, band
 				*stream = s
 				stream.LastPCR = prevLastPCR
 				stream.PacketsAfterLastPCR = prevPacketsAfterLastPCR
+				stream.PlaylistHops = 0
 			}
 		}
 	}

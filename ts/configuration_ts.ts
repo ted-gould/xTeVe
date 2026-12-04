@@ -164,3 +164,15 @@ configurationWizard.push(
 );
 configurationWizard.push(new WizardItem("m3u", "{{.wizard.m3u.title}}"));
 configurationWizard.push(new WizardItem("xmltv", "{{.wizard.xmltv.title}}"));
+
+// Entry point for configuration.html. Kept out of the HTML because the
+// Content-Security-Policy forbids inline script and inline event handlers.
+document.addEventListener("DOMContentLoaded", function () {
+  document.getElementById("next")!.addEventListener("click", function () {
+    saveWizard();
+  });
+});
+
+window.addEventListener("load", function () {
+  readyForConfiguration(0);
+});

@@ -49,8 +49,19 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **Passwords**: Use `bcrypt`. Legacy HMAC-SHA256 passwords are lazily migrated to bcrypt upon successful login.
     * **URL Auth**: Credentials can be extracted from URL query parameters (`username`, `password`).
     * **Token Validation**: `CheckTheValidityOfTheTokenFromHTTPHeader` retrieves tokens via `r.Cookie("Token")`.
+    * **Session Cookie**: The web UI session is the `Token` cookie: `HttpOnly`, `SameSite=Lax`, `Path=/` (so it reaches `/data/` and `/download/`). Set it only via `authentication.SetCookieToken`, which also expires the legacy `Path=/web` cookie. Page script must never read or write it; logout is `POST /web/logout`.
+    * **WebSocket Auth**: `/data/` authenticates once on the handshake from the cookie (`newWebSocketSession`), rotating the token via `Set-Cookie` on the handshake response; messages are authorized without rotating. Never accept the token from the URL or return it in WebSocket responses.
+* **Content-Security-Policy**:
+    * The web UI CSP (`securityHeadersMiddleware`) has no `'unsafe-inline'` in `script-src`. Never add inline `<script>` blocks, `on*=` attributes, `setAttribute("on...", ...)`, or `javascript:` URLs to `src/html/*.html` or `ts/`. Attach handlers with `addEventListener` and closures (see `markChangedOnChange`/`openPopUpOnClick` in `ts/base_ts.ts`); never build JS from strings.
+    * `playwright_tests/csp.spec.ts` fails on any CSP violation, console error or alert; extend it when adding UI.
+* **HTML Injection**:
+    * Render untrusted data (M3U/XMLTV content such as channel names and group titles, file paths, log lines, user input, server-reported values such as addresses built from the `Host` header) with `setText`/`setMultilineText` (`ts/base_ts.ts`) or `textContent`/`innerText`/`value`, never `innerHTML`. `innerHTML` is only for trusted translation strings from `src/html/lang/*.json` (some contain `<br>`/`<a>`): `PopupContent.descriptionHTML`, `createTitle`, settings/wizard labels.
+    * Server values sent to the UI are plain text: use `\n` for line breaks, not `<br>` or `&nbsp;` (log lines render in `<pre>`).
+    * `playwright_tests/xss.spec.ts` feeds markup through every data path and fails if any is parsed; extend it when rendering new data.
+    * The compiled `ts/*.ts` files are Go templates: never write a template action (double curly braces) in a comment or string other than a translation key.
 * **Input Validation**:
     * **File Uploads**: Strictly validate file extensions and content types. Sanitize filenames to prevent path traversal.
+    * **Host Header**: Never store a request's `Host` in global state. `System.Domain` is the configured address (`setConfiguredDomain`, from `HostName`/`HostIP`) and is used for shared or stored output (the M3U file, image cache, logo URLs). Responses use `requestDomain(r)` (validated `Host`, falling back to `System.Domain`), passed explicitly as a `domain` parameter (e.g. `buildM3UToWriter`, `getLineup`, `createStreamingURL`, `webAddresses`).
     * **Network**:
         * **SSRF**: Block loopback and link-local addresses.
         * **IP Resolution**: `getClientIP` prioritizes `X-Real-IP` then `X-Forwarded-For` only when the request originates from a private/loopback address.

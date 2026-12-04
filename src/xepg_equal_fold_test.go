@@ -28,14 +28,14 @@ func TestEqualFoldNoSpaces(t *testing.T) {
 		{"Héllo", "héllo", true},
 		{"Héllo World", "hélloworld", true},
 		{"Héllo World", "hélloworldd", false},
-        {"ß", "SS", false},
-        {"ss", "ß", false},
-        {"Δ", "δ", true}, // greek delta
-        {"Δ", "Δ", true},
-        {"Δ Δ", "δδ", true},
+		{"ß", "SS", false},
+		{"ss", "ß", false},
+		{"Δ", "δ", true}, // greek delta
+		{"Δ", "Δ", true},
+		{"Δ Δ", "δδ", true},
 	}
 
-    for _, tt := range tests {
+	for _, tt := range tests {
 		got := equalFoldNoSpaces(tt.s1, tt.s2)
 		if got != tt.want {
 			t.Errorf("equalFoldNoSpaces(%q, %q) = %v, want %v", tt.s1, tt.s2, got, tt.want)
