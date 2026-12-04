@@ -683,6 +683,7 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 	// must not cause a nil-pointer panic (which would crash the whole process).
 	req, err := http.NewRequestWithContext(ctx, "GET", currentURL, nil)
 	if err != nil {
+		err = redactError(err)
 		ShowError(err, 0)
 		addErrorToStream(err)
 		return false, err
@@ -700,6 +701,7 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 	resp, err := ConnectWithRetry(client, req)
 
 	if err != nil {
+		err = redactError(err)
 		ShowError(err, 0)
 		addErrorToStream(err)
 		if resp != nil {
@@ -922,6 +924,7 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 			}
 
 			if err != nil {
+				err = redactError(err)
 				ShowError(err, 0)
 				addErrorToStream(err)
 				continue // Skip this segment after retries fail

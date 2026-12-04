@@ -196,3 +196,36 @@ func TestRedactError(t *testing.T) {
 		t.Errorf("wrapped error = %q, want %q", wrapped.Error(), want)
 	}
 }
+
+func TestStreamConnectionErrorLogsRedactURL(t *testing.T) {
+	origRetry, origMax, origDelay := Settings.StreamRetryEnabled, Settings.StreamMaxRetries, Settings.StreamRetryDelay
+	Settings.StreamRetryEnabled, Settings.StreamMaxRetries, Settings.StreamRetryDelay = true, 1, 0
+	t.Cleanup(func() {
+		Settings.StreamRetryEnabled, Settings.StreamMaxRetries, Settings.StreamRetryDelay = origRetry, origMax, origDelay
+	})
+
+	var streamErrs []error
+	var returned error
+	logs := captureLogs(t, func() {
+		var tmpSegment = 1
+		stream := ThisStream{URL: secretStreamURL}
+		_, returned = processStreamingServerResponse(t.Context(), &stream, secretStreamURL, 0, "p", "/tmp/x/", &tmpSegment,
+			func(e error) { streamErrs = append(streamErrs, e) }, make([]byte, 1024), &BandwidthCalculation{})
+	})
+
+	if returned == nil || len(streamErrs) == 0 {
+		t.Fatal("expected a connection error from a closed port")
+	}
+	if !strings.Contains(logs, "Stream Error") || !strings.Contains(logs, "[ERROR]") {
+		t.Fatalf("expected retry and error log lines, got:\n%s", logs)
+	}
+	texts := append([]string{logs, returned.Error()}, streamErrs[0].Error())
+	for _, s := range texts {
+		if strings.Contains(s, traceSecretToken) || strings.Contains(s, traceSecretPassword) {
+			t.Errorf("credential leaked: %s", s)
+		}
+	}
+	if !strings.Contains(logs, "token=REDACTED") {
+		t.Errorf("expected the redacted URL in the logs, got:\n%s", logs)
+	}
+}

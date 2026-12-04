@@ -310,7 +310,7 @@ func ConnectWithRetry(client *http.Client, req *http.Request) (*http.Response, e
 			}
 			if Settings.StreamRetryEnabled && retries < Settings.StreamMaxRetries {
 				retries++
-				showInfo(fmt.Sprintf("Stream Error (%s). Retry %d/%d in %d milliseconds.", err.Error(), retries, Settings.StreamMaxRetries, Settings.StreamRetryDelay))
+				showInfo(fmt.Sprintf("Stream Error (%s). Retry %d/%d in %d milliseconds.", redactError(err).Error(), retries, Settings.StreamMaxRetries, Settings.StreamRetryDelay))
 				time.Sleep(time.Duration(Settings.StreamRetryDelay) * time.Millisecond)
 				continue
 			}
