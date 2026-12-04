@@ -108,7 +108,7 @@ func (fs *WebDAVFS) OpenFile(ctx context.Context, name string, flag int, perm os
 
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 
@@ -328,7 +328,7 @@ func (fs *WebDAVFS) Stat(ctx context.Context, name string) (_ os.FileInfo, err e
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.path", name))
@@ -416,7 +416,7 @@ func (fs *WebDAVFS) statWithMetadata(ctx context.Context, hash string, stream ma
 func resolveFileMetadata(ctx context.Context, hash string, stream map[string]string, targetURL, name string, defaultModTime time.Time) (os.FileInfo, error) {
 	ctx, span := otel.Tracer("webdav").Start(ctx, "resolveFileMetadata")
 	defer span.End()
-	span.SetAttributes(attribute.String("target_url", targetURL))
+	span.SetAttributes(attribute.String("target_url", redactURL(targetURL)))
 
 	// Step 0: Try In-Memory Cache (Optimization)
 	if meta, found := resolveMetadataFromCache(hash, targetURL); found {
@@ -546,7 +546,7 @@ func resolveFileMetadata(ctx context.Context, hash string, stream map[string]str
 		// Write to disk only if changed
 		if shouldWrite {
 			if err := fc.WriteMetadata(targetURL, newMeta); err != nil {
-				span.RecordError(err)
+				span.RecordError(redactError(err))
 				span.SetAttributes(attribute.Bool("metadata.write_failed", true))
 			}
 		}
@@ -660,7 +660,7 @@ func (d *webdavDir) Close() (err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.path", d.name))
@@ -687,7 +687,7 @@ func (d *webdavDir) Seek(offset int64, whence int) (_ int64, err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(
@@ -711,7 +711,7 @@ func (d *webdavDir) Readdir(count int) ([]os.FileInfo, error) {
 
 	infos, err := d.collectInfos(ctx)
 	if err != nil {
-		span.RecordError(err)
+		span.RecordError(redactError(err))
 		return nil, err
 	}
 
@@ -942,7 +942,7 @@ func (d *webdavDir) Stat() (_ os.FileInfo, err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.path", d.name))
@@ -1001,7 +1001,7 @@ func (s *webdavStream) Close() (err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.stream_name", s.name))
@@ -1031,7 +1031,7 @@ func (s *webdavStream) Read(p []byte) (n int, err error) {
 	if s.readCloser == nil {
 		span.AddEvent("calling_openStream_from_read_start")
 		if err := s.openStream(s.pos); err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 			return 0, err
 		}
 	}
@@ -1049,7 +1049,7 @@ func (s *webdavStream) Read(p []byte) (n int, err error) {
 
 			// Open upstream at current pos
 			if openErr := s.openStream(s.pos); openErr != nil {
-				span.RecordError(openErr)
+				span.RecordError(redactError(openErr))
 				return n, openErr
 			}
 
@@ -1070,7 +1070,7 @@ func (s *webdavStream) Read(p []byte) (n int, err error) {
 	}
 
 	if err != nil && err != io.EOF {
-		span.RecordError(err)
+		span.RecordError(redactError(err))
 		span.AddEvent("entering_retry_loop", trace.WithAttributes(
 			attribute.Int("bytes_read", n),
 			attribute.Int64("s.pos", s.pos),
@@ -1125,14 +1125,14 @@ func (s *webdavStream) Seek(offset int64, whence int) (_ int64, err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(
 		attribute.Int64("offset", offset),
 		attribute.Int("whence", whence),
 		attribute.Int64("file.size", s.size),
-		attribute.String("target_url", s.targetURL),
+		attribute.String("target_url", redactURL(s.targetURL)),
 	)
 
 	// Ensure size is known if seeking from end
@@ -1192,7 +1192,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 
@@ -1279,7 +1279,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 	}
 
 	span.SetAttributes(attribute.Bool("webdav.cache_hit", false))
-	span.SetAttributes(attribute.String("http.url", url))
+	span.SetAttributes(attribute.String("http.url", redactURL(url)))
 
 	// Use the context from the span to ensure propagation
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -1319,7 +1319,7 @@ func (s *webdavStream) openStream(offset int64) (err error) {
 		_, err := io.CopyN(io.Discard, resp.Body, offset)
 		if err != nil {
 			resp.Body.Close()
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 			return fmt.Errorf("failed to skip %d bytes: %w", offset, err)
 		}
 	}
@@ -1341,7 +1341,7 @@ func (s *webdavStream) Stat() (_ os.FileInfo, err error) {
 	defer span.End()
 	defer func() {
 		if err != nil {
-			span.RecordError(err)
+			span.RecordError(redactError(err))
 		}
 	}()
 	span.SetAttributes(attribute.String("webdav.stream_name", s.name))
@@ -1494,7 +1494,7 @@ var fetchRemoteMetadataFunc = defaultFetchRemoteMetadata
 func defaultFetchRemoteMetadata(ctx context.Context, urlStr string) (FileMeta, error) {
 	ctx, span := otel.Tracer("webdav").Start(ctx, "fetchRemoteMetadata")
 	defer span.End()
-	span.SetAttributes(attribute.String("http.url", urlStr))
+	span.SetAttributes(attribute.String("http.url", redactURL(urlStr)))
 
 	var meta FileMeta
 	client := NewHTTPClient()
@@ -1502,7 +1502,7 @@ func defaultFetchRemoteMetadata(ctx context.Context, urlStr string) (FileMeta, e
 
 	req, err := http.NewRequestWithContext(ctx, "HEAD", urlStr, nil)
 	if err != nil {
-		span.RecordError(err)
+		span.RecordError(redactError(err))
 		return meta, err
 	}
 
@@ -1539,7 +1539,7 @@ func defaultFetchRemoteMetadata(ctx context.Context, urlStr string) (FileMeta, e
 	}
 
 	if err != nil {
-		span.RecordError(err)
+		span.RecordError(redactError(err))
 	} else if resp.StatusCode != http.StatusOK {
 		span.RecordError(fmt.Errorf("status %d", resp.StatusCode))
 	}

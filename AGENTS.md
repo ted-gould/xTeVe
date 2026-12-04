@@ -51,6 +51,12 @@ This file consolidates critical learnings, architectural decisions, security gui
     * **Token Validation**: `CheckTheValidityOfTheTokenFromHTTPHeader` retrieves tokens via `r.Cookie("Token")`.
     * **Session Cookie**: The web UI session is the `Token` cookie: `HttpOnly`, `SameSite=Lax`, `Path=/` (so it reaches `/data/` and `/download/`). Set it only via `authentication.SetCookieToken`, which also expires the legacy `Path=/web` cookie. Page script must never read or write it; logout is `POST /web/logout`.
     * **WebSocket Auth**: `/data/` authenticates once on the handshake from the cookie (`newWebSocketSession`), rotating the token via `Set-Cookie` on the handshake response; messages are authorized without rotating. Never accept the token from the URL or return it in WebSocket responses.
+* **Secrets in Logs and Traces**:
+    * Stream, segment, provider and logo URLs often carry credentials in userinfo or the query string. Pass them through `redactURL` (`src/redact.go`) before they reach a log line or a trace: `showInfo`/`showDebug`/`ShowError` text, span attributes (`attribute.String`, `span.SetAttributes`, event attributes) and errors given to `span.RecordError`. Spans are exported over OTLP, so they need the same care as logs.
+    * `net/http` client errors are `*url.Error` values whose message embeds the full URL: record them with `span.RecordError(redactError(err))`.
+    * Outgoing HTTP clients must come from `NewHTTPClient`, whose otelhttp transport uses `redactingTracerProvider` (`src/trace_redact.go`) to redact the `url.full` attribute. A client built with plain `otelhttp.NewTransport` leaks query tokens.
+    * Playlist bodies are logged via `summarizeM3U8`, never raw.
+    * `src/redact_trace_test.go` checks exported spans with `tracetest.NewInMemoryExporter`; extend it when adding a span that carries a URL.
 * **Content-Security-Policy**:
     * The web UI CSP (`securityHeadersMiddleware`) has no `'unsafe-inline'` in `script-src`. Never add inline `<script>` blocks, `on*=` attributes, `setAttribute("on...", ...)`, or `javascript:` URLs to `src/html/*.html` or `ts/`. Attach handlers with `addEventListener` and closures (see `markChangedOnChange`/`openPopUpOnClick` in `ts/base_ts.ts`); never build JS from strings.
     * `playwright_tests/csp.spec.ts` fails on any CSP violation, console error or alert; extend it when adding UI.

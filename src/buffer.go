@@ -482,7 +482,7 @@ func connectToStreamingServer(streamID int, playlistID string, ctx context.Conte
 					attribute.Int("streamID", streamID),
 					attribute.String("playlistID", playlistID),
 					attribute.String("channelName", stream.ChannelName),
-					attribute.String("streamingURL", stream.URL),
+					attribute.String("streamingURL", redactURL(stream.URL)),
 					attribute.String("playlistName", stream.PlaylistName),
 				)
 			}
@@ -578,7 +578,7 @@ func processSegments(ctx context.Context, stream *ThisStream, streamID int, play
 		attribute.Int("streamID", streamID),
 		attribute.String("playlistID", playlistID),
 		attribute.String("tmpFolder", tmpFolder),
-		attribute.String("stream.URL", stream.URL),
+		attribute.String("stream.URL", redactURL(stream.URL)),
 	)
 
 	for {
@@ -668,7 +668,7 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 	ctx, span := tracer.Start(ctx, "processStreamingServerResponse")
 	defer span.End()
 	span.SetAttributes(
-		attribute.String("currentURL", currentURL),
+		attribute.String("currentURL", redactURL(currentURL)),
 		attribute.Int("streamID", streamID),
 		attribute.String("playlistID", playlistID),
 		attribute.String("tmpFolder", tmpFolder),
@@ -830,7 +830,7 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 		attribute.Int("streamID", streamID),
 		attribute.String("playlistID", playlistID),
 		attribute.String("tmpFolder", tmpFolder),
-		attribute.String("currentURL", currentURL),
+		attribute.String("currentURL", redactURL(currentURL)),
 	)
 
 	// Security: Check Content-Length to avoid starting download of obviously too large files
