@@ -12,7 +12,7 @@ class MainMenu {
 
   createValue(value: any): any {
     let element = document.createElement("P");
-    element.innerHTML = value;
+    setText(element, value);
     return element;
   }
 }
@@ -121,7 +121,7 @@ class Content {
 
   createHeadline(value: any): any {
     let element = document.createElement("H3");
-    element.innerHTML = value;
+    setText(element, value);
     return element;
   }
 
@@ -586,7 +586,7 @@ class Cell {
       switch (this.childType) {
         case "P":
           element = document.createElement(this.childType);
-          element.innerHTML = this.value;
+          setText(element, this.value);
           element.className = this.className;
           break;
 
@@ -639,7 +639,7 @@ class Cell {
 
       td.appendChild(element);
     } else {
-      td.innerHTML = this.value;
+      setText(td, this.value);
     }
 
     if (this.onclickHandler != undefined) {
@@ -941,7 +941,7 @@ function createLayout() {
   let keys = getOwnObjProps(obj);
   for (var i = 0; i < keys.length; i++) {
     if (document.getElementById(keys[i])) {
-      document.getElementById(keys[i])!.innerHTML = obj[keys[i]];
+      setMultilineText(document.getElementById(keys[i])!, obj[keys[i]]);
       if (location.protocol === "https:") {
         if (
           keys[i] === "xepg-url" ||
@@ -953,7 +953,7 @@ function createLayout() {
             function (event) {
               const target = event.target as HTMLElement;
               navigator.clipboard
-                .writeText(target.innerText.split(" ")[0])
+                .writeText(target.innerText.split(/\s/)[0])
                 .then(() => {});
             },
             false,
@@ -1010,10 +1010,12 @@ class PopupWindow {
   InteractionID: string = "interaction";
   doc = document.getElementById(this.DocumentID)!;
 
-  createTitle(title: string): any {
+  // translatedTitle is a trusted translation string from the language file
+  // and may contain markup; never pass data to it.
+  createTitle(translatedTitle: string): any {
     let td = document.createElement("TD");
     td.className = "left";
-    td.innerHTML = title + ":";
+    td.innerHTML = translatedTitle + ":";
     return td;
   }
 
@@ -1037,7 +1039,7 @@ class PopupContent extends PopupWindow {
   createHeadline(headline: any): void {
     this.doc.innerHTML = "";
     var element = document.createElement("H3");
-    element.innerHTML = headline.toUpperCase();
+    setText(element, headline.toUpperCase());
     this.doc.appendChild(element);
 
     // Create table
@@ -1111,12 +1113,24 @@ class PopupContent extends PopupWindow {
     return select;
   }
 
-  description(value: string): any {
+  // Adds a description row showing text, e.g. the channel's original name.
+  description(text: string): any {
+    let span = document.createElement("PRE");
+    setText(span, text);
+    this.appendDescription(span);
+  }
+
+  // Adds a description row from a trusted translation string from the
+  // language file, which may contain markup; never pass data to it.
+  descriptionHTML(translatedHtml: string): any {
+    let span = document.createElement("PRE");
+    span.innerHTML = translatedHtml;
+    this.appendDescription(span);
+  }
+
+  appendDescription(span: HTMLElement): any {
     let tr = document.createElement("TR");
     let td = document.createElement("TD");
-    let span = document.createElement("PRE");
-
-    span.innerHTML = value;
 
     tr.appendChild(td);
 
@@ -1244,7 +1258,7 @@ function openPopUp(dataType: any, element: any) {
         content.appendRow("{{.playlist.tuner.title}}", input);
       }
 
-      content.description("{{.playlist.tuner.description}}");
+      content.descriptionHTML("{{.playlist.tuner.description}}");
 
       // Interation
       content.createInteraction();
@@ -1341,7 +1355,7 @@ function openPopUp(dataType: any, element: any) {
         content.appendRow("{{.playlist.tuner.title}}", input);
       }
 
-      content.description("{{.playlist.tuner.description}}");
+      content.descriptionHTML("{{.playlist.tuner.description}}");
 
       // Interaction
       content.createInteraction();
@@ -1496,7 +1510,7 @@ function openPopUp(dataType: any, element: any) {
           var select = content.createSelect(text, values, data[dbKey], dbKey);
           markChangedOnChange(select);
           content.appendRow("{{.filter.filterGroup.title}}", select);
-          content.description("{{.filter.filterGroup.description}}");
+          content.descriptionHTML("{{.filter.filterGroup.description}}");
 
           // Case sensetive
           var dbKey: string = "caseSensitive";
@@ -1509,13 +1523,13 @@ function openPopUp(dataType: any, element: any) {
           input.setAttribute("placeholder", "{{.filter.include.placeholder}}");
 
           content.appendRow("{{.filter.include.title}}", input);
-          content.description("{{.filter.include.description}}");
+          content.descriptionHTML("{{.filter.include.description}}");
 
           var dbKey: string = "exclude";
           var input = content.createInput("text", dbKey, data[dbKey]);
           input.setAttribute("placeholder", "{{.filter.exclude.placeholder}}");
           content.appendRow("{{.filter.exclude.title}}", input);
-          content.description("{{.filter.exclude.description}}");
+          content.descriptionHTML("{{.filter.exclude.description}}");
 
           // Preserve M3U Playlist Channel Mapping
           var dbKey: string = "preserveMapping";
@@ -1763,7 +1777,9 @@ function openPopUp(dataType: any, element: any) {
       );
       markChangedOnChange(input);
       content.appendRow("{{.mapping.updateChannelNameRegex.title}}", input);
-      content.description("{{.mapping.updateChannelNameRegex.description}}");
+      content.descriptionHTML(
+        "{{.mapping.updateChannelNameRegex.description}}",
+      );
 
       // Channel group regex for updating the channel name
       var dbKey: string = "update-channel-name-by-group-regex";
@@ -1777,7 +1793,7 @@ function openPopUp(dataType: any, element: any) {
         "{{.mapping.updateChannelNameByGroupRegex.title}}",
         input,
       );
-      content.description(
+      content.descriptionHTML(
         "{{.mapping.updateChannelNameByGroupRegex.description}}",
       );
 
@@ -1836,7 +1852,7 @@ function openPopUp(dataType: any, element: any) {
       });
       input.checked = data[dbKey];
       content.appendRow("{{.mapping.updateChannelGroup.title}}", input);
-      content.description("{{.mapping.updateChannelGroup.description}}");
+      content.descriptionHTML("{{.mapping.updateChannelGroup.description}}");
 
       // XMLTV file
       var dbKey = "x-xmltv-file";
@@ -2378,9 +2394,11 @@ function donePopupData(dataType: string, idsStr: string) {
           break;
 
         case "x-name":
-          (
-            document.getElementById(id)!.childNodes[3].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[3]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-category":
@@ -2390,15 +2408,19 @@ function donePopupData(dataType: string, idsStr: string) {
           break;
 
         case "update-channel-name-regex":
-          (
-            document.getElementById(id)!.childNodes[4].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[4]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-group-title":
-          (
-            document.getElementById(id)!.childNodes[6].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[6]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-xmltv-file":
@@ -2410,9 +2432,11 @@ function donePopupData(dataType: string, idsStr: string) {
             input["x-active"] = false;
           }
 
-          (
-            document.getElementById(id)!.childNodes[7].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[7]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         case "x-mapping":
@@ -2420,16 +2444,20 @@ function donePopupData(dataType: string, idsStr: string) {
             input["x-active"] = false;
           }
 
-          (
-            document.getElementById(id)!.childNodes[8].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[8]
+              .firstChild as HTMLElement,
+            value,
+          );
 
           break;
 
         case "x-timeshift":
-          (
-            document.getElementById(id)!.childNodes[9].firstChild as HTMLElement
-          ).innerHTML = value;
+          setText(
+            document.getElementById(id)!.childNodes[9]
+              .firstChild as HTMLElement,
+            value,
+          );
           break;
 
         default:

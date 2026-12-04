@@ -54,6 +54,11 @@ This file consolidates critical learnings, architectural decisions, security gui
 * **Content-Security-Policy**:
     * The web UI CSP (`securityHeadersMiddleware`) has no `'unsafe-inline'` in `script-src`. Never add inline `<script>` blocks, `on*=` attributes, `setAttribute("on...", ...)`, or `javascript:` URLs to `src/html/*.html` or `ts/`. Attach handlers with `addEventListener` and closures (see `markChangedOnChange`/`openPopUpOnClick` in `ts/base_ts.ts`); never build JS from strings.
     * `playwright_tests/csp.spec.ts` fails on any CSP violation, console error or alert; extend it when adding UI.
+* **HTML Injection**:
+    * Render untrusted data (M3U/XMLTV content such as channel names and group titles, file paths, log lines, user input, server-reported values such as addresses built from the `Host` header) with `setText`/`setMultilineText` (`ts/base_ts.ts`) or `textContent`/`innerText`/`value`, never `innerHTML`. `innerHTML` is only for trusted translation strings from `src/html/lang/*.json` (some contain `<br>`/`<a>`): `PopupContent.descriptionHTML`, `createTitle`, settings/wizard labels.
+    * Server values sent to the UI are plain text: use `\n` for line breaks, not `<br>` or `&nbsp;` (log lines render in `<pre>`).
+    * `playwright_tests/xss.spec.ts` feeds markup through every data path and fails if any is parsed; extend it when rendering new data.
+    * The compiled `ts/*.ts` files are Go templates: never write a template action (double curly braces) in a comment or string other than a translation key.
 * **Input Validation**:
     * **File Uploads**: Strictly validate file extensions and content types. Sanitize filenames to prevent path traversal.
     * **Network**:

@@ -142,6 +142,29 @@ function showElement(elmID: any, type: any) {
   document.getElementById(elmID)!.className = cssClass;
 }
 
+// Untrusted data (M3U/XMLTV content such as channel names and group titles,
+// file paths, log lines, user input and server-reported values) must be
+// rendered with these, never with innerHTML. innerHTML is only for trusted
+// translation strings from the language files, some of which contain markup.
+// (These files are Go templates: never write a template action in a comment.)
+
+// Sets value as the element's text.
+function setText(element: HTMLElement, value: any) {
+  element.textContent = value == null ? "" : String(value);
+}
+
+// Sets value as the element's text, with "\n" shown as a line break.
+function setMultilineText(element: HTMLElement, value: any) {
+  element.replaceChildren();
+  var lines = (value == null ? "" : String(value)).split("\n");
+  for (var i = 0; i < lines.length; i++) {
+    if (i > 0) {
+      element.appendChild(document.createElement("BR"));
+    }
+    element.appendChild(document.createTextNode(lines[i]));
+  }
+}
+
 // Event handlers are attached with addEventListener rather than inline
 // on* attributes, because the Content-Security-Policy forbids inline script.
 

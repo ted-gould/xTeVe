@@ -1,156 +1,35 @@
 import { test, expect, Page } from "@playwright/test";
-import { spawn, ChildProcess } from "child_process";
-import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
+import {
+  FIXTURES,
+  closePopup,
+  completeWizard,
+  expectPopupOpen,
+  openMenu,
+  popup,
+  popupContent,
+  trackProblems,
+  useXteveServer,
+  waitIdle,
+} from "./helpers";
 
-// These tests start their own xTeVe instance (bin/xteve, built by `make build`)
-// with an empty config directory and offline fixtures, so they are independent
-// of any server already running on the default port.
-//
-// Every page is loaded with listeners for console errors, uncaught exceptions
-// and Content-Security-Policy violations. Any of those fails the test, which
+// Walks the UI on a private xTeVe instance (see helpers.ts). Every page is
+// loaded with listeners for console errors, uncaught exceptions and
+// Content-Security-Policy violations. Any of those fails the test, which
 // catches inline event handlers or inline scripts that the CSP blocks.
-
-const PORT = 34455;
-const BASE = `http://127.0.0.1:${PORT}`;
-const ROOT = path.resolve(__dirname, "..");
-const FIXTURES = path.join(__dirname, "fixtures");
 
 test.describe.configure({ mode: "serial" });
 
-let server: ChildProcess | undefined;
-let configDir = "";
-let serverLog = "";
-
-async function waitForServer(url: string, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) {
-        return;
-      }
-    } catch {
-      // not up yet
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`xTeVe did not start at ${url}\n${serverLog}`);
-}
-
-test.beforeAll(async () => {
-  test.setTimeout(60_000);
-  const binary = path.join(ROOT, "bin", "xteve");
-  if (!fs.existsSync(binary)) {
-    throw new Error(`${binary} not found: run "make build" first`);
-  }
-  configDir = fs.mkdtempSync(path.join(os.tmpdir(), "xteve-csp-"));
-  server = spawn(binary, [`-port=${PORT}`, `-config=${configDir}`], {
-    cwd: configDir,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  server.stdout?.on("data", (d) => (serverLog += d));
-  server.stderr?.on("data", (d) => (serverLog += d));
-  await waitForServer(`${BASE}/web/`, 30_000);
-});
-
-test.afterAll(async () => {
-  if (server && server.exitCode === null) {
-    const exited = new Promise((r) => server!.once("exit", r));
-    server.kill("SIGTERM");
-    await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))]);
-  }
-  if (configDir) {
-    fs.rmSync(configDir, { recursive: true, force: true });
-  }
-});
-
-/** Records console errors, page errors and CSP violations for a page. */
-function trackProblems(page: Page): string[] {
-  const problems: string[] = [];
-  // Init scripts are injected by the browser driver and are not subject to
-  // the page's CSP, so this listener is installed on every document.
-  page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (e) => {
-      console.error(
-        `CSP violation: ${e.violatedDirective} blocked ${e.blockedURI} ` +
-          `(sample: ${e.sample}) at ${e.sourceFile}:${e.lineNumber}`,
-      );
-    });
-  });
-  page.on("console", (msg) => {
-    // The browser's implicit /favicon.ico request is not made by the UI.
-    if (
-      msg.type() === "error" &&
-      !msg.location().url.endsWith("/favicon.ico")
-    ) {
-      problems.push(`console.error: ${msg.text()} (${msg.location().url})`);
-    }
-  });
-  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
-  // Any unexpected alert() is a failure too; dismiss it so the test proceeds.
-  page.on("dialog", async (dialog) => {
-    problems.push(`dialog (${dialog.type()}): ${dialog.message()}`);
-    // The page may already be navigating away.
-    await dialog.dismiss().catch(() => {});
-  });
-  return problems;
-}
-
-const popup = (page: Page) => page.locator("#popup");
-const popupContent = (page: Page) => page.locator("#popup-custom");
-
-async function expectPopupOpen(page: Page) {
-  await expect(popup(page)).toHaveClass("block");
-}
-
-async function closePopup(page: Page) {
-  await popupContent(page)
-    .locator('input[name="cancel"][value="Cancel"]')
-    .click();
-  await expect(popup(page)).toHaveClass("none");
-}
-
-async function openMenu(page: Page, label: string) {
-  await page.locator("#main-menu li", { hasText: label }).click();
-  await expect(page.locator("#content h3, #content h4").first()).toBeVisible();
-}
-
-async function waitIdle(page: Page) {
-  await expect(page.locator("#loading")).toHaveClass("none");
-}
+const BASE = useXteveServer(34455);
 
 test("configuration wizard", async ({ page }) => {
   const problems = trackProblems(page);
-  await page.goto(`${BASE}/web/`);
-
-  const next = page.locator("#next");
-  await expect(next).toBeVisible();
-
-  // Tuner
-  await expect(page.locator("select#tuner")).toBeVisible();
-  await page.locator("select#tuner").selectOption("2");
-  await next.click();
-
-  // EPG source
-  await expect(page.locator("select#epgSource")).toBeVisible();
-  await page.locator("select#epgSource").selectOption("XEPG");
-  await next.click();
-
-  // M3U
-  await page.locator("input#m3u").fill(path.join(FIXTURES, "channels.m3u"));
-  await next.click();
-
-  // XMLTV; finishing the wizard sends the browser to the main UI.
-  await page.locator("input#xmltv").fill(path.join(FIXTURES, "guide.xml"));
-  await next.click();
-
-  await expect(page.locator("#main-menu li").first()).toBeVisible({
-    timeout: 30_000,
-  });
-  await waitIdle(page);
-
+  await completeWizard(
+    page,
+    BASE,
+    path.join(FIXTURES, "channels.m3u"),
+    path.join(FIXTURES, "guide.xml"),
+  );
   expect(problems).toEqual([]);
 });
 

@@ -15,7 +15,7 @@ class Log {
       element.className = "debugMsg";
     }
 
-    element.innerHTML = entry;
+    setText(element, entry);
 
     return element;
   }
