@@ -221,6 +221,13 @@ func TestConnectToStreamingServer_LiveDisconnectReconnectCycles(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	// Snapshot the buffer before killing the client: once the client is gone,
+	// connectToStreamingServer removes the stream folder at the next segment
+	// boundary, so counting afterwards races with that cleanup. Read the
+	// connection count after the packets so it covers every packet counted.
+	got := countPacketsInVFS(streamFolder)
+	totalConns := int(atomic.LoadInt64(&connCount))
+
 	killClientConnection(streamID, playlistID, false)
 
 	select {
@@ -241,13 +248,11 @@ func TestConnectToStreamingServer_LiveDisconnectReconnectCycles(t *testing.T) {
 	//   connection 1 contributes all packetsPerConn packets.
 	//   each subsequent connection contributes (packetsPerConn - overlapPackets).
 	//
-	// Use the actual connection count so the assertion holds regardless of
-	// how many reconnect cycles the test completes before the kill lands.
-	totalConns := int(atomic.LoadInt64(&connCount))
+	// Use the connection count from the snapshot so the assertion holds
+	// regardless of how many reconnect cycles completed before it was taken.
 	withoutFixExpected := packetsPerConn * totalConns
 	uniqueExpected := packetsPerConn + (totalConns-1)*(packetsPerConn-overlapPackets)
 
-	got := countPacketsInVFS(streamFolder)
 	if got == 0 {
 		t.Fatal("no packets written to buffer – buffering did not produce output")
 	}
