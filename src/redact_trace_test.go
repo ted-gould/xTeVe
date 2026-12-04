@@ -61,7 +61,7 @@ func assertNoSecrets(t *testing.T, spans tracetest.SpanStubs) {
 	t.Helper()
 	for _, s := range spans {
 		for _, kv := range spanAttributes(tracetest.SpanStubs{s}, s.Name) {
-			v := kv.Value.Emit()
+			v := kv.Value.String()
 			if strings.Contains(v, traceSecretPassword) || strings.Contains(v, traceSecretToken) {
 				t.Errorf("span %q attribute %s leaks a credential: %s", s.Name, kv.Key, v)
 			}
@@ -74,7 +74,7 @@ func attributeValue(t *testing.T, spans tracetest.SpanStubs, name string, key at
 	t.Helper()
 	for _, kv := range spanAttributes(spans, name) {
 		if kv.Key == key {
-			return kv.Value.Emit()
+			return kv.Value.String()
 		}
 	}
 	t.Fatalf("span %q has no attribute %s", name, key)
