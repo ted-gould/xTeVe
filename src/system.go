@@ -100,6 +100,7 @@ func loadSettings() (settings SettingsStruct, err error) {
 	defaults["buffer.segments"] = 3
 	defaults["buffer.client.timeout"] = 60000
 	defaults["buffer"] = "-"
+	defaults["blockPrivateNetworks"] = false
 	defaults["cache.images"] = false
 	defaults["clearXMLTVCache"] = false
 	defaults["defaultMissingEPG"] = "-"

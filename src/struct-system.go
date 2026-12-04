@@ -287,6 +287,7 @@ type SettingsStruct struct {
 	CacheImages           bool     `json:"cache.images"`
 	ClearXMLTVCache       bool     `json:"clearXMLTVCache"`
 	DefaultMissingEPG     string   `json:"defaultMissingEPG"`
+	BlockPrivateNetworks  bool     `json:"blockPrivateNetworks"`
 	DisallowURLDuplicates bool     `json:"disallowURLDuplicates"`
 	EnableMappedChannels  bool     `json:"enableMappedChannels"`
 	EpgSource             string   `json:"epgSource"`

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -48,6 +49,110 @@ func getXTeVeTransport() *http.Transport {
 	return xTeVeTransport
 }
 
+// errSSRFBlocked marks dial rejections from the SSRF guard so they are not retried.
+var errSSRFBlocked = errors.New("SSRF protection")
+
+// Shared-address space used for carrier-grade NAT (RFC 6598).
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+// blockedIPReason reports why a dial to ip must be refused, or "" when it is
+// allowed. Loopback, link-local and unspecified addresses are refused unless
+// allowLoopback is set. With blockPrivate, RFC1918, CGNAT 100.64.0.0/10 and
+// IPv6 ULA fc00::/7 are refused as well. IPv4-mapped IPv6 addresses are
+// checked as their IPv4 form.
+func blockedIPReason(ip netip.Addr, allowLoopback, blockPrivate bool) string {
+	ip = ip.Unmap()
+	if !allowLoopback {
+		switch {
+		case ip.IsLoopback():
+			return "loopback"
+		case ip.IsLinkLocalUnicast():
+			return "link-local"
+		case ip.IsUnspecified():
+			return "unspecified"
+		}
+	}
+	if blockPrivate && (ip.IsPrivate() || cgnatPrefix.Contains(ip)) {
+		return "private network"
+	}
+	return ""
+}
+
+type trustedHostKey struct{}
+
+// withTrustedURL marks the host:port of a URL the user configured directly
+// (provider playlists, XMLTV files, HDHomeRun tuners) as exempt from the
+// BlockPrivateNetworks rule for requests made with the returned context.
+// Redirects to any other host are still checked.
+func withTrustedURL(ctx context.Context, rawURL string) context.Context {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Hostname() == "" {
+		return ctx
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if strings.EqualFold(u.Scheme, "https") {
+			port = "443"
+		}
+	}
+	return context.WithValue(ctx, trustedHostKey{}, net.JoinHostPort(u.Hostname(), port))
+}
+
+type blockPrivateKey struct{}
+
+// ssrfPolicyTransport snapshots Settings.BlockPrivateNetworks into the request
+// context on the caller's goroutine. The dialer runs on a transport goroutine
+// that can outlive the request, so it reads the snapshot instead of Settings.
+// Every redirect hop passes through RoundTrip again.
+type ssrfPolicyTransport struct {
+	next http.RoundTripper
+}
+
+func (t ssrfPolicyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	ctx := context.WithValue(req.Context(), blockPrivateKey{}, Settings.BlockPrivateNetworks)
+	return t.next.RoundTrip(req.WithContext(ctx))
+}
+
+// shouldBlockPrivate reports whether the private-network rule applies to a
+// dial to addr. Without a snapshot it falls back to the current setting.
+func shouldBlockPrivate(ctx context.Context, addr string) bool {
+	block, ok := ctx.Value(blockPrivateKey{}).(bool)
+	if !ok {
+		block = Settings.BlockPrivateNetworks
+	}
+	return block && !isTrustedDial(ctx, addr)
+}
+
+func isTrustedDial(ctx context.Context, addr string) bool {
+	trusted, ok := ctx.Value(trustedHostKey{}).(string)
+	return ok && strings.EqualFold(trusted, addr)
+}
+
+func loopbackAllowed() bool {
+	v := os.Getenv("XTEVE_ALLOW_LOOPBACK")
+	return v == "true" || v == "1"
+}
+
+// ssrfControl returns a dialer Control hook that checks the resolved IP right
+// before connecting, so DNS rebinding and redirects are covered.
+func ssrfControl(allowLoopback, blockPrivate bool) func(string, string, syscall.RawConn) error {
+	return func(network, address string, c syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return nil
+		}
+		if reason := blockedIPReason(ip, allowLoopback, blockPrivate); reason != "" {
+			return fmt.Errorf("%w: access to %s %s denied", errSSRFBlocked, reason, host)
+		}
+		return nil
+	}
+}
+
 func dialContextWithRetry(ctx context.Context, network, addr string) (net.Conn, error) {
 	var conn net.Conn
 	var err error
@@ -57,29 +162,10 @@ func dialContextWithRetry(ctx context.Context, network, addr string) (net.Conn, 
 		KeepAlive: 30 * time.Second,
 	}
 
-	// SSRF Protection: Block Loopback and Link-Local unless explicitly allowed
-	allowLoopback := os.Getenv("XTEVE_ALLOW_LOOPBACK") == "true" || os.Getenv("XTEVE_ALLOW_LOOPBACK") == "1"
-
-	if !allowLoopback {
-		dialer.Control = func(network, address string, c syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			ip := net.ParseIP(host)
-			if ip != nil {
-				if ip.IsLoopback() {
-					return fmt.Errorf("SSRF protection: access to loopback %s denied", host)
-				}
-				if ip.IsLinkLocalUnicast() {
-					return fmt.Errorf("SSRF protection: access to link-local %s denied", host)
-				}
-				if ip.IsUnspecified() {
-					return fmt.Errorf("SSRF protection: access to unspecified %s denied", host)
-				}
-			}
-			return nil
-		}
+	allowLoopback := loopbackAllowed()
+	blockPrivate := shouldBlockPrivate(ctx, addr)
+	if !allowLoopback || blockPrivate {
+		dialer.Control = ssrfControl(allowLoopback, blockPrivate)
 	}
 
 	// Retry loop for transient errors (like DNS "server misbehaving")
@@ -87,6 +173,9 @@ func dialContextWithRetry(ctx context.Context, network, addr string) (net.Conn, 
 		conn, err = dialer.DialContext(ctx, network, addr)
 		if err == nil {
 			return conn, nil
+		}
+		if errors.Is(err, errSSRFBlocked) {
+			return nil, err
 		}
 
 		// Wait before retry
@@ -108,7 +197,7 @@ func NewHTTPClient() *http.Client {
 	return &http.Client{
 		Jar: jar,
 		Transport: otelhttp.NewTransport(
-			getXTeVeTransport(),
+			ssrfPolicyTransport{next: getXTeVeTransport()},
 		),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {

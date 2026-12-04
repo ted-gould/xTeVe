@@ -377,6 +377,23 @@ class SettingsCategory {
         setting.appendChild(tdRight);
         break;
 
+      case "blockPrivateNetworks":
+        var tdLeft = document.createElement("TD");
+        tdLeft.innerHTML = "{{.settings.blockPrivateNetworks.title}}" + ":";
+
+        var tdRight = document.createElement("TD");
+        var input = content.createCheckbox(settingsKey);
+        input.checked = data;
+        input.setAttribute(
+          "onchange",
+          "javascript: this.className = 'changed'",
+        );
+        tdRight.appendChild(input);
+
+        setting.appendChild(tdLeft);
+        setting.appendChild(tdRight);
+        break;
+
       case "clearXMLTVCache":
         var tdLeft = document.createElement("TD");
         tdLeft.innerHTML = "{{.settings.clearXMLTVCache.title}}" + ":";
@@ -657,6 +674,10 @@ class SettingsCategory {
         text = "{{.settings.disallowURLDuplicates.description}}";
         break;
 
+      case "blockPrivateNetworks":
+        text = "{{.settings.blockPrivateNetworks.description}}";
+        break;
+
       case "authentication.web":
         text = "{{.settings.authenticationWEB.description}}";
         break;
@@ -882,7 +903,7 @@ settingsCategory.push(
 settingsCategory.push(
   new SettingsCategoryItem(
     "{{.settings.misc.title}}",
-    "defaultMissingEPG,enableMappedChannels,disallowURLDuplicates",
+    "defaultMissingEPG,enableMappedChannels,disallowURLDuplicates,blockPrivateNetworks",
   ),
 );
 
