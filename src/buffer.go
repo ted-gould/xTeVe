@@ -796,6 +796,11 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 	return false, nil
 }
 
+// maxPlaylistHops is the number of consecutive playlist-to-playlist fetches
+// (e.g. master -> variant) allowed without any media segment being produced.
+// It stops untrusted playlists that reference themselves or each other.
+const maxPlaylistHops = 5
+
 // Limit the playlist download size to 32MB to prevent DoS
 var maxPlaylistDownloadSize int64 = 33554432
 
@@ -852,6 +857,14 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 		return err
 	}
 
+	stream.PlaylistHops++
+	if stream.PlaylistHops > maxPlaylistHops {
+		err := fmt.Errorf("HLS playlist loop: %d playlist fetches without a media segment", stream.PlaylistHops)
+		ShowError(err, 4050)
+		addErrorToStream(err)
+		return err
+	}
+
 	stream.Body = string(body)
 	stream.HLS = true
 	stream.M3U8URL = currentURL
@@ -867,6 +880,11 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 		client := NewHTTPClient()
 
 		for _, segment := range stream.Segment {
+			// Only media segments carry a duration; skip playlist entries
+			// (the playlist being processed and selected variants).
+			if segment.Duration <= 0 {
+				continue
+			}
 			var body []byte
 			var err error
 
@@ -1379,6 +1397,7 @@ func completeTSsegment(playlistID string, streamID int, stream *ThisStream, band
 				*stream = s
 				stream.LastPCR = prevLastPCR
 				stream.PacketsAfterLastPCR = prevPacketsAfterLastPCR
+				stream.PlaylistHops = 0
 			}
 		}
 	}
