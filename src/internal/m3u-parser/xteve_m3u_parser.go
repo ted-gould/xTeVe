@@ -5,15 +5,64 @@ import (
 	"log"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 )
 
 //go:generate bash -c "regexp2go -flags=212 -pkg=m3u -fn=MatchAttribute -pool=true \"([a-zA-Z0-9-._]+)=\\\"([^\\\"]*)\\\"\" > regexp2go_attribute.go"
 
 var matchAttribute MatchAttribute
-var extGrpRx = regexp.MustCompile(`#EXTGRP: *(.*)`)
 var durationRx = regexp.MustCompile(`^:(-?[0-9]+)`)
+
+const extinfTag = "#EXTINF"
+
+// splitChannelBlocks returns the text following each "#EXTINF" tag that
+// begins a line (optionally after spaces or tabs), up to the next such tag.
+// A "#EXTINF" elsewhere on a line is data, such as an untrusted channel name,
+// and must not start a new channel block.
+func splitChannelBlocks(content string) []string {
+	blocks := make([]string, 0, strings.Count(content, extinfTag))
+	start := -1 // start of the current block's text, -1 before the first tag
+
+	for lineStart := 0; lineStart < len(content); {
+		lineEnd := strings.IndexByte(content[lineStart:], '\n')
+		next := len(content)
+		if lineEnd >= 0 {
+			next = lineStart + lineEnd + 1
+		}
+
+		line := strings.TrimLeft(content[lineStart:next], " \t")
+		if strings.HasPrefix(line, extinfTag) {
+			if start >= 0 {
+				blocks = append(blocks, content[start:lineStart])
+			}
+			start = next - len(line) + len(extinfTag)
+		}
+		lineStart = next
+	}
+
+	if start >= 0 {
+		blocks = append(blocks, content[start:])
+	}
+	return blocks
+}
+
+const extgrpTag = "#EXTGRP:"
+
+// findExtGrp returns the value of the first "#EXTGRP:" tag that begins a line
+// (optionally after spaces or tabs) in a channel block. The block's first line
+// is the remainder of the #EXTINF line and is skipped. A "#EXTGRP:" elsewhere
+// on a line is data, such as an untrusted channel name, and is ignored.
+func findExtGrp(block string) (string, bool) {
+	_, rest, ok := strings.Cut(block, "\n")
+	for ok {
+		var line string
+		line, rest, ok = strings.Cut(rest, "\n")
+		if value, found := strings.CutPrefix(strings.TrimLeft(line, " \t"), extgrpTag); found {
+			return strings.TrimSpace(value), true
+		}
+	}
+	return "", false
+}
 
 // MakeInterfaceFromM3U :
 func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
@@ -180,8 +229,7 @@ func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
 	}
 
 	if strings.Contains(content, "#EXTM3U") {
-		var channelBlocks = strings.Split(content, "#EXTINF")
-		channelBlocks = slices.Delete(channelBlocks, 0, 1)
+		var channelBlocks = splitChannelBlocks(content)
 
 		var lastExtGrp string
 
@@ -192,8 +240,8 @@ func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
 				continue
 			}
 
-			if extGrp := extGrpRx.FindStringSubmatch(cb); len(extGrp) > 1 {
-				lastExtGrp = strings.TrimSpace(extGrp[1])
+			if extGrp, ok := findExtGrp(cb); ok {
+				lastExtGrp = extGrp
 			}
 
 			if stream["group-title"] == "" && lastExtGrp != "" {
