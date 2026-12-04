@@ -472,46 +472,44 @@ func xTeVe(w http.ResponseWriter, r *http.Request) {
 
 // Images : Image Cache /images/
 func Images(w http.ResponseWriter, r *http.Request) {
-	var path = strings.TrimPrefix(r.URL.Path, "/")
-	var filePath = System.Folder.ImagesCache + filepath.Base(path)
-
-	content, err := readByteFromFile(filePath)
-	if err != nil {
-		trace.SpanFromContext(r.Context()).RecordError(err)
-		httpStatusError(w, r, 404)
-		return
-	}
-
-	// Security: Prevent Stored XSS via SVG files by enforcing strict CSP (sandbox)
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline';")
-	w.Header().Add("Content-Type", getContentType(filePath))
-	w.Header().Add("Content-Length", fmt.Sprintf("%d", len(content)))
-	w.WriteHeader(200)
-	if _, writeErr := w.Write(content); writeErr != nil {
-		log.Printf("Error writing image response in Images handler: %v", writeErr)
-	}
+	serveImageFile(w, r, System.Folder.ImagesCache)
 }
 
 // DataImages : Image path for Logos / Images that have been uploaded / data_images /
 func DataImages(w http.ResponseWriter, r *http.Request) {
-	var path = strings.TrimPrefix(r.URL.Path, "/")
-	var filePath = System.Folder.ImagesUpload + filepath.Base(path)
+	serveImageFile(w, r, System.Folder.ImagesUpload)
+}
 
-	content, err := readByteFromFile(filePath)
+// serveImageFile streams an image from folder (which must end in a path separator).
+// Only the base name of the request path is used, preventing path traversal.
+// Directories and missing files return 404. Content is streamed via
+// http.ServeContent so the whole file is never loaded into memory.
+func serveImageFile(w http.ResponseWriter, r *http.Request, folder string) {
+	var path = strings.TrimPrefix(r.URL.Path, "/")
+	var filePath = getPlatformFile(folder + filepath.Base(path))
+
+	f, err := os.Open(filePath)
 	if err != nil {
 		trace.SpanFromContext(r.Context()).RecordError(err)
+		httpStatusError(w, r, 404)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		if err != nil {
+			trace.SpanFromContext(r.Context()).RecordError(err)
+		}
 		httpStatusError(w, r, 404)
 		return
 	}
 
 	// Security: Prevent Stored XSS via SVG files by enforcing strict CSP (sandbox)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline';")
-	w.Header().Add("Content-Type", getContentType(filePath))
-	w.Header().Add("Content-Length", fmt.Sprintf("%d", len(content)))
-	w.WriteHeader(200)
-	if _, writeErr := w.Write(content); writeErr != nil {
-		log.Printf("Error writing image response in DataImages handler: %v", writeErr)
-	}
+	w.Header().Set("Content-Type", getContentType(filePath))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 // Rate Limiter for Login
