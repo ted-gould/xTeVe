@@ -556,7 +556,7 @@ func connectToStreamingServer(streamID int, playlistID string, ctx context.Conte
 				} else {
 					showInfo("Streaming Type:" + "[TS]")
 				}
-				showInfo("Streaming URL:" + stream.URL)
+				showInfo("Streaming URL:" + redactURL(stream.URL))
 			}
 
 			stream.TimeStart = time.Now()
@@ -674,7 +674,7 @@ func processStreamingServerResponse(ctx context.Context, stream *ThisStream, cur
 		attribute.String("tmpFolder", tmpFolder),
 	)
 
-	debug := fmt.Sprintf("Connection to:%s", currentURL)
+	debug := fmt.Sprintf("Connection to:%s", redactURL(currentURL))
 	showDebug(debug, 2)
 
 	var retries = 0
@@ -1442,7 +1442,7 @@ func debugRequest(req *http.Request) {
 	debug = fmt.Sprintf("Proto:%s", req.Proto)
 	showDebug(debug, debugLevel)
 
-	debug = fmt.Sprintf("URL:%s", req.URL)
+	debug = fmt.Sprintf("URL:%s", redactURL(req.URL.String()))
 	showDebug(debug, debugLevel)
 
 	for name, headers := range req.Header {

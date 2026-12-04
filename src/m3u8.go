@@ -3,6 +3,7 @@ package src
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,27 @@ func getM3U8Bandwidth(line string) int {
 	return 0
 }
 
+// maxHLSSegmentDuration is the upper bound, in seconds, accepted for an
+// #EXTINF segment duration. Playlists are untrusted, and the duration drives
+// the wait loops in ParseM3U8 and processSegments, so larger values are
+// clamped to this bound. Real HLS segments are typically 2-10 seconds.
+// It is a variable only so tests can shorten it.
+var maxHLSSegmentDuration = 60.0
+
+// parseSegmentDuration parses an #EXTINF duration value. NaN, infinite and
+// negative values are rejected; finite values above maxHLSSegmentDuration
+// are clamped to it.
+func parseSegmentDuration(value string) (float64, error) {
+	duration, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return 0, err
+	}
+	if math.IsNaN(duration) || math.IsInf(duration, 0) || duration < 0 {
+		return 0, fmt.Errorf("invalid segment duration %q", value)
+	}
+	return min(duration, maxHLSSegmentDuration), nil
+}
+
 // parseM3U8Parameter parses M3U tags
 func parseM3U8Parameter(line string, segment *Segment, stream *ThisStream, sequence *int64) error {
 	line = strings.Trim(line, "\r\n")
@@ -32,7 +54,7 @@ func parseM3U8Parameter(line string, segment *Segment, stream *ThisStream, seque
 		if comma := strings.Index(value, ","); comma != -1 {
 			value = value[:comma]
 		}
-		duration, err := strconv.ParseFloat(value, 64)
+		duration, err := parseSegmentDuration(value)
 		if err == nil {
 			segment.Duration = duration
 		} else {
@@ -102,8 +124,7 @@ func ParseM3U8(stream *ThisStream) (err error) {
 
 	// Optimization: Avoid formatting debug string unless debug level is sufficient
 	if System.Flag.Debug >= 3 {
-		var debug = fmt.Sprintf(`M3U8 Playlist:`+"\n"+`%s`, stream.Body)
-		showDebug(debug, 3)
+		showDebug(summarizeM3U8(stream.Body), 3)
 	}
 
 	if strings.Contains(stream.Body, "#EXTM3U") {
