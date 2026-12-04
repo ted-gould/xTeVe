@@ -11,7 +11,6 @@ import (
 //go:generate bash -c "regexp2go -flags=212 -pkg=m3u -fn=MatchAttribute -pool=true \"([a-zA-Z0-9-._]+)=\\\"([^\\\"]*)\\\"\" > regexp2go_attribute.go"
 
 var matchAttribute MatchAttribute
-var extGrpRx = regexp.MustCompile(`#EXTGRP: *(.*)`)
 var durationRx = regexp.MustCompile(`^:(-?[0-9]+)`)
 
 const extinfTag = "#EXTINF"
@@ -45,6 +44,24 @@ func splitChannelBlocks(content string) []string {
 		blocks = append(blocks, content[start:])
 	}
 	return blocks
+}
+
+const extgrpTag = "#EXTGRP:"
+
+// findExtGrp returns the value of the first "#EXTGRP:" tag that begins a line
+// (optionally after spaces or tabs) in a channel block. The block's first line
+// is the remainder of the #EXTINF line and is skipped. A "#EXTGRP:" elsewhere
+// on a line is data, such as an untrusted channel name, and is ignored.
+func findExtGrp(block string) (string, bool) {
+	_, rest, ok := strings.Cut(block, "\n")
+	for ok {
+		var line string
+		line, rest, ok = strings.Cut(rest, "\n")
+		if value, found := strings.CutPrefix(strings.TrimLeft(line, " \t"), extgrpTag); found {
+			return strings.TrimSpace(value), true
+		}
+	}
+	return "", false
 }
 
 // MakeInterfaceFromM3U :
@@ -223,8 +240,8 @@ func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
 				continue
 			}
 
-			if extGrp := extGrpRx.FindStringSubmatch(cb); len(extGrp) > 1 {
-				lastExtGrp = strings.TrimSpace(extGrp[1])
+			if extGrp, ok := findExtGrp(cb); ok {
+				lastExtGrp = extGrp
 			}
 
 			if stream["group-title"] == "" && lastExtGrp != "" {

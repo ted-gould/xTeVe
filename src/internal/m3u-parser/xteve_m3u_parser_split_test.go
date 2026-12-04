@@ -64,3 +64,60 @@ func TestMakeInterfaceFromM3U_MidLineEXTINF(t *testing.T) {
 		})
 	}
 }
+
+// A literal "#EXTGRP:" that does not begin a line is data and must not set
+// the group of this channel or of later channels without a group-title.
+func TestMakeInterfaceFromM3U_MidLineEXTGRP(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		wantGroups []string
+	}{
+		{
+			name: "in name and attribute",
+			input: "#EXTM3U\n" +
+				"#EXTINF:0 tvg-name=\"A #EXTGRP:Evil\",A #EXTGRP:Evil\n" +
+				"http://example.com/a\n" +
+				"#EXTINF:0,B\n" +
+				"http://example.com/b\n",
+			wantGroups: []string{"", ""},
+		},
+		{
+			name: "in URL line",
+			input: "#EXTM3U\n" +
+				"#EXTINF:0,A\n" +
+				"http://example.com/a?x=#EXTGRP:Evil\n" +
+				"#EXTINF:0,B\n" +
+				"http://example.com/b\n",
+			wantGroups: []string{"", ""},
+		},
+		{
+			name: "line-start EXTGRP still applies and is inherited",
+			input: "#EXTM3U\r\n" +
+				"#EXTINF:0,A\r\n" +
+				"  #EXTGRP:News\r\n" +
+				"http://example.com/a\r\n" +
+				"#EXTINF:0,B\r\n" +
+				"http://example.com/b\r\n" +
+				"#EXTINF:0 group-title=\"Own\",C\r\n" +
+				"http://example.com/c\r\n",
+			wantGroups: []string{"News", "News", "Own"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			streams, err := MakeInterfaceFromM3U([]byte(tt.input))
+			if err != nil {
+				t.Fatalf("MakeInterfaceFromM3U: %v", err)
+			}
+			groups := make([]string, 0, len(streams))
+			for _, s := range streams {
+				groups = append(groups, s.(map[string]string)["group-title"])
+			}
+			if !slices.Equal(groups, tt.wantGroups) {
+				t.Errorf("groups = %q, want %q", groups, tt.wantGroups)
+			}
+		})
+	}
+}
