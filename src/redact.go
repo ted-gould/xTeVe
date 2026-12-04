@@ -1,6 +1,7 @@
 package src
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -32,6 +33,34 @@ func redactURL(rawURL string) string {
 	u.ForceQuery = false
 
 	return u.String()
+}
+
+// redactedError carries an error message with its URL redacted. It is used for
+// errors that wrap a *url.Error, whose text would otherwise contain the raw URL.
+type redactedError struct {
+	msg string
+}
+
+func (e *redactedError) Error() string { return e.msg }
+
+// redactError returns err with the URL of any *url.Error in its chain passed
+// through redactURL, so it can be recorded on a span or logged. net/http
+// client errors are *url.Error values whose message includes the full request
+// URL. A bare *url.Error keeps its type; a wrapped one becomes a
+// *redactedError with the same message, redacted. Other errors are returned
+// unchanged.
+func redactError(err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) || urlErr.URL == "" {
+		return err
+	}
+
+	redacted := redactURL(urlErr.URL)
+	if direct, ok := err.(*url.Error); ok {
+		return &url.Error{Op: direct.Op, URL: redacted, Err: direct.Err}
+	}
+
+	return &redactedError{msg: strings.ReplaceAll(err.Error(), urlErr.URL, redacted)}
 }
 
 // redactQuery keeps the parameter names of a raw query string, in order, and

@@ -85,7 +85,11 @@ Provider M3U/M3U8/XMLTV files, stream, segment and image servers, and everything
 * **Caching fetched content**: Only cache allow-listed extensions (`imgcache.allowedImageExts`) so attacker-chosen types such as `.html` are never served from xTeVe's origin, and write via `os.CreateTemp` + `os.Rename`.
 * **Generating line-based formats**: Every value interpolated into M3U output goes through `sanitizeM3UValue` (CR/LF and `"` neutralised) so it cannot break out of an attribute or inject lines. Apply the same idea to any other text format we emit.
 * **Parsing line-based formats**: Recognise tags (`#EXTINF`, `#EXTGRP:`, ...) only at the start of a line (after optional spaces/tabs). Never `strings.Split` or regex-search a whole file for a tag token: the token inside a channel name is data (see `splitChannelBlocks`, `findExtGrp`).
-* **Secrets in logs**: Stream and provider URLs routinely carry credentials in the query string or userinfo. Log URLs only through `redactURL`, and playlists only through `summarizeM3U8`, at every debug level. Never log a raw URL, request URL or playlist body.
+* **Secrets in logs and traces**: Stream, segment, provider and logo URLs routinely carry credentials in the query string or userinfo. Log URLs only through `redactURL`, and playlists only through `summarizeM3U8`, at every debug level. Never log a raw URL, request URL or playlist body. Traces are exported over OTLP and get the same care:
+    * Span attributes and event attributes (`attribute.String`, `span.SetAttributes`, `trace.WithAttributes`) that hold a URL go through `redactURL`.
+    * `net/http` client errors are `*url.Error` values whose message embeds the full URL: pass them through `redactError` before `span.RecordError`, `ShowError`, `showInfo` or returning them to a stream client.
+    * `NewHTTPClient`'s otelhttp transport uses `redactingTracerProvider` (`src/trace_redact.go`) to redact the `url.full` attribute; plain `otelhttp.NewTransport` leaks query tokens.
+    * `src/redact_trace_test.go` checks exported spans with `tracetest.NewInMemoryExporter` and logged errors with `captureLogs`; extend it when adding a span or log line that carries a URL.
 
 ## Performance & Memory Optimization
 * **Allocations**:

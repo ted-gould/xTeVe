@@ -258,7 +258,7 @@ func newHTTPClientWithTransport(transport *http.Transport) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{
 		Jar:       jar,
-		Transport: otelhttp.NewTransport(ssrfPolicyTransport{next: transport}),
+		Transport: otelhttp.NewTransport(ssrfPolicyTransport{next: transport}, otelhttp.WithTracerProvider(redactingTracerProvider{})),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
@@ -274,7 +274,7 @@ func newHTTPClientWithTransport(transport *http.Transport) *http.Client {
 
 				// Record the redirect event with the target location.
 				span.AddEvent("http.redirect", trace.WithAttributes(
-					attribute.String("http.redirect.location", req.URL.String()),
+					attribute.String("http.redirect.location", redactURL(req.URL.String())),
 				))
 			}
 
@@ -306,11 +306,11 @@ func ConnectWithRetry(client *http.Client, req *http.Request) (*http.Response, e
 			if isResponseHeaderTimeout(err) {
 				span := trace.SpanFromContext(req.Context())
 				span.SetAttributes(attribute.Bool("stream.response_header_timeout", true))
-				span.RecordError(err)
+				span.RecordError(redactError(err))
 			}
 			if Settings.StreamRetryEnabled && retries < Settings.StreamMaxRetries {
 				retries++
-				showInfo(fmt.Sprintf("Stream Error (%s). Retry %d/%d in %d milliseconds.", err.Error(), retries, Settings.StreamMaxRetries, Settings.StreamRetryDelay))
+				showInfo(fmt.Sprintf("Stream Error (%s). Retry %d/%d in %d milliseconds.", redactError(err).Error(), retries, Settings.StreamMaxRetries, Settings.StreamRetryDelay))
 				time.Sleep(time.Duration(Settings.StreamRetryDelay) * time.Millisecond)
 				continue
 			}
