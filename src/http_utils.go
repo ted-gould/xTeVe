@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -19,33 +21,87 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// defaultResponseHeaderTimeout bounds how long we wait for an upstream server
+// to send response headers after the request was written. Upstream servers are
+// untrusted; without this a server that accepts the connection and never
+// answers would hold the caller (and its tuner slot) forever.
+const defaultResponseHeaderTimeout = 15 * time.Second
+
+// responseHeaderTimeout is read when a transport is built (see newXTeVeTransport).
+// Tests may override it and build a fresh transport.
+var responseHeaderTimeout = defaultResponseHeaderTimeout
+
 var (
 	xTeVeTransport *http.Transport
 	transportOnce  sync.Once
 )
 
+// getXTeVeTransport returns the shared transport, built once.
 func getXTeVeTransport() *http.Transport {
 	transportOnce.Do(func() {
-		if t, ok := http.DefaultTransport.(*http.Transport); ok {
-			xTeVeTransport = t.Clone()
-		} else {
-			xTeVeTransport = &http.Transport{
-				Proxy: http.ProxyFromEnvironment,
-				DialContext: (&net.Dialer{
-					Timeout:   30 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}).DialContext,
-				ForceAttemptHTTP2:     true,
-				MaxIdleConns:          100,
-				IdleConnTimeout:       90 * time.Second,
-				TLSHandshakeTimeout:   10 * time.Second,
-				ExpectContinueTimeout: 1 * time.Second,
-				ResponseHeaderTimeout: 1 * time.Second,
-			}
-		}
-		xTeVeTransport.DialContext = dialContextWithRetry
+		xTeVeTransport = newXTeVeTransport()
 	})
 	return xTeVeTransport
+}
+
+// newXTeVeTransport builds a new transport using the current timeout settings.
+func newXTeVeTransport() *http.Transport {
+	var t *http.Transport
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		t = dt.Clone()
+	} else {
+		t = &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+		}
+	}
+	t.DialContext = dialContextWithRetry
+	t.ResponseHeaderTimeout = responseHeaderTimeout
+	return t
+}
+
+// idleTimeoutReader aborts reads that receive no data for too long.
+type idleTimeoutReader struct {
+	rc      io.ReadCloser
+	timeout time.Duration
+	timer   *time.Timer
+	fired   atomic.Bool
+	errIdle error
+}
+
+// newIdleTimeoutReader wraps rc so that a single Read blocking longer than
+// timeout closes rc (unblocking the Read) and returns errIdle. The timer only
+// runs while a Read is in progress, so time spent processing between reads is
+// not counted.
+func newIdleTimeoutReader(rc io.ReadCloser, timeout time.Duration, errIdle error) *idleTimeoutReader {
+	r := &idleTimeoutReader{rc: rc, timeout: timeout, errIdle: errIdle}
+	r.timer = time.AfterFunc(timeout, func() {
+		r.fired.Store(true)
+		rc.Close()
+	})
+	r.timer.Stop()
+	return r
+}
+
+func (r *idleTimeoutReader) Read(p []byte) (int, error) {
+	if r.fired.Load() {
+		return 0, r.errIdle
+	}
+	r.timer.Reset(r.timeout)
+	n, err := r.rc.Read(p)
+	if !r.timer.Stop() && r.fired.Load() {
+		return n, r.errIdle
+	}
+	return n, err
+}
+
+func (r *idleTimeoutReader) Close() error {
+	r.timer.Stop()
+	return r.rc.Close()
 }
 
 func dialContextWithRetry(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -104,12 +160,16 @@ func dialContextWithRetry(ctx context.Context, network, addr string) (net.Conn, 
 
 // NewHTTPClient returns a new http.Client with cookiejar and redirect limits
 func NewHTTPClient() *http.Client {
+	return newHTTPClientWithTransport(getXTeVeTransport())
+}
+
+// newHTTPClientWithTransport builds a client like NewHTTPClient on top of the
+// given transport. Tests use it with a freshly built transport.
+func newHTTPClientWithTransport(transport *http.Transport) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{
-		Jar: jar,
-		Transport: otelhttp.NewTransport(
-			getXTeVeTransport(),
-		),
+		Jar:       jar,
+		Transport: otelhttp.NewTransport(transport),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
