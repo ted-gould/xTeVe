@@ -54,6 +54,10 @@ type ThisStream struct {
 	TimeStart            time.Time
 	TotalBytesDownloaded int64
 
+	// PlaylistHops counts consecutive playlist fetches that produced no media
+	// segment. It is reset in completeTSsegment.
+	PlaylistHops int
+
 	DynamicStream map[int]DynamicStream
 
 	// Local Temp Files

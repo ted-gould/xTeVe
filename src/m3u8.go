@@ -248,6 +248,9 @@ func ParseM3U8(stream *ThisStream) (err error) {
 				stream.Segment = append(stream.Segment, newSegments...)
 			}
 		}
+	} else if stream.DynamicBandwidth {
+		// Master playlist: only variant streams, no media segments.
+		return stream.switchBandwidth()
 	}
 
 	if noNewSegment {
