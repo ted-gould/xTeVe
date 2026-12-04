@@ -61,6 +61,7 @@ This file consolidates critical learnings, architectural decisions, security gui
     * The compiled `ts/*.ts` files are Go templates: never write a template action (double curly braces) in a comment or string other than a translation key.
 * **Input Validation**:
     * **File Uploads**: Strictly validate file extensions and content types. Sanitize filenames to prevent path traversal.
+    * **Host Header**: Never store a request's `Host` in global state. `System.Domain` is the configured address (`setConfiguredDomain`, from `HostName`/`HostIP`) and is used for shared or stored output (the M3U file, image cache, logo URLs). Responses use `requestDomain(r)` (validated `Host`, falling back to `System.Domain`), passed explicitly as a `domain` parameter (e.g. `buildM3UToWriter`, `getLineup`, `createStreamingURL`, `webAddresses`).
     * **Network**:
         * **SSRF**: Block loopback and link-local addresses.
         * **IP Resolution**: `getClientIP` prioritizes `X-Real-IP` then `X-Forwarded-For` only when the request originates from a private/loopback address.

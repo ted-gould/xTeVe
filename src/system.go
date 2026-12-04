@@ -3,6 +3,8 @@ package src
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"reflect"
 	"strconv"
@@ -205,8 +207,11 @@ func saveSettings(settings SettingsStruct) (err error) {
 	return
 }
 
-// Enable access via the Domain
-func setGlobalDomain(domain string) {
+// setConfiguredDomain sets the address xTeVe advertises in shared and stored
+// output (the M3U file, image cache and logo URLs), from the configured host
+// name or IP. Never call it with a value from a request: the Host header is
+// chosen by the client, and System.Domain is shared by all clients.
+func setConfiguredDomain(domain string) {
 	System.Domain = domain
 
 	if Settings.TLSMode {
@@ -216,32 +221,93 @@ func setGlobalDomain(domain string) {
 		System.ServerProtocol.WEB = "https"
 		System.ServerProtocol.XML = "https"
 	}
+}
 
+// requestDomain returns the address to advertise in the response to r: the
+// host the client used to reach xTeVe, so that each client gets URLs that work
+// from where it is (e.g. via a Docker host or reverse proxy), or the
+// configured address if the Host header is not a well-formed host[:port].
+// The result must only be used for the response to r, never stored.
+func requestDomain(r *http.Request) string {
+	if validRequestHost(r.Host) {
+		return r.Host
+	}
+	return System.Domain
+}
+
+// validRequestHost reports whether hostport is a DNS name, IPv4 address or
+// bracketed IPv6 address, with an optional port.
+func validRequestHost(hostport string) bool {
+	host, port := hostport, ""
+	if strings.HasPrefix(hostport, "[") && strings.HasSuffix(hostport, "]") {
+		host = hostport[1 : len(hostport)-1]
+		if !strings.Contains(host, ":") {
+			return false
+		}
+	} else if strings.Contains(hostport, ":") {
+		var err error
+		host, port, err = net.SplitHostPort(hostport)
+		if err != nil {
+			return false
+		}
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+			return false
+		}
+	}
+
+	if ip := net.ParseIP(host); ip != nil {
+		// An unbracketed IPv6 address cannot be followed by a port.
+		return !strings.Contains(host, ":") || strings.HasPrefix(hostport, "[")
+	}
+	return validDNSName(host)
+}
+
+func validDNSName(name string) bool {
+	if len(name) == 0 || len(name) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(name, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// webAddresses returns the DVR, M3U and XMLTV addresses shown in the web UI
+// for a client that reached xTeVe at domain.
+func webAddresses(domain string) (dvr, m3u, xml string) {
 	switch Settings.AuthenticationPMS {
 	case true:
-		System.Addresses.DVR = "username:password@" + System.Domain
+		dvr = "username:password@" + domain
 	case false:
-		System.Addresses.DVR = System.Domain
+		dvr = domain
+	}
+
+	if Settings.EpgSource != "XEPG" {
+		return dvr, getErrMsg(2106), getErrMsg(2106)
 	}
 
 	switch Settings.AuthenticationM3U {
 	case true:
-		System.Addresses.M3U = System.ServerProtocol.M3U + "://" + System.Domain + "/m3u/xteve.m3u?username=xxx&password=yyy\n(Specific groups: [http://...&group-title=foo,bar])"
+		m3u = System.ServerProtocol.M3U + "://" + domain + "/m3u/xteve.m3u?username=xxx&password=yyy\n(Specific groups: [http://...&group-title=foo,bar])"
 	case false:
-		System.Addresses.M3U = System.ServerProtocol.M3U + "://" + System.Domain + "/m3u/xteve.m3u     (Specific groups: [http://...?group-title=foo,bar])"
+		m3u = System.ServerProtocol.M3U + "://" + domain + "/m3u/xteve.m3u     (Specific groups: [http://...?group-title=foo,bar])"
 	}
 
 	switch Settings.AuthenticationXML {
 	case true:
-		System.Addresses.XML = System.ServerProtocol.XML + "://" + System.Domain + "/xmltv/xteve.xml?username=xxx&password=yyy"
+		xml = System.ServerProtocol.XML + "://" + domain + "/xmltv/xteve.xml?username=xxx&password=yyy"
 	case false:
-		System.Addresses.XML = System.ServerProtocol.XML + "://" + System.Domain + "/xmltv/xteve.xml"
+		xml = System.ServerProtocol.XML + "://" + domain + "/xmltv/xteve.xml"
 	}
-
-	if Settings.EpgSource != "XEPG" {
-		System.Addresses.M3U = getErrMsg(2106)
-		System.Addresses.XML = getErrMsg(2106)
-	}
+	return dvr, m3u, xml
 }
 
 // Generate UUID
@@ -272,7 +338,8 @@ func setDeviceID() {
 }
 
 // Convert Provider Streaming URL to xTeVe Streaming URL
-func createStreamingURL(streamingType, playlistID, channelNumber, channelName, url string) (streamingURL string, err error) {
+// domain is the address to advertise; see requestDomain and System.Domain.
+func createStreamingURL(domain, streamingType, playlistID, channelNumber, channelName, url string) (streamingURL string, err error) {
 	var streamInfo StreamInfo
 	var serverProtocol string
 
@@ -304,7 +371,7 @@ func createStreamingURL(streamingType, playlistID, channelNumber, channelName, u
 		serverProtocol = System.ServerProtocol.M3U
 	}
 
-	streamingURL = fmt.Sprintf("%s://%s/stream/%s", serverProtocol, System.Domain, streamInfo.URLid)
+	streamingURL = fmt.Sprintf("%s://%s/stream/%s", serverProtocol, domain, streamInfo.URLid)
 	return
 }
 
