@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -14,6 +13,39 @@ import (
 var matchAttribute MatchAttribute
 var extGrpRx = regexp.MustCompile(`#EXTGRP: *(.*)`)
 var durationRx = regexp.MustCompile(`^:(-?[0-9]+)`)
+
+const extinfTag = "#EXTINF"
+
+// splitChannelBlocks returns the text following each "#EXTINF" tag that
+// begins a line (optionally after spaces or tabs), up to the next such tag.
+// A "#EXTINF" elsewhere on a line is data, such as an untrusted channel name,
+// and must not start a new channel block.
+func splitChannelBlocks(content string) []string {
+	blocks := make([]string, 0, strings.Count(content, extinfTag))
+	start := -1 // start of the current block's text, -1 before the first tag
+
+	for lineStart := 0; lineStart < len(content); {
+		lineEnd := strings.IndexByte(content[lineStart:], '\n')
+		next := len(content)
+		if lineEnd >= 0 {
+			next = lineStart + lineEnd + 1
+		}
+
+		line := strings.TrimLeft(content[lineStart:next], " \t")
+		if strings.HasPrefix(line, extinfTag) {
+			if start >= 0 {
+				blocks = append(blocks, content[start:lineStart])
+			}
+			start = next - len(line) + len(extinfTag)
+		}
+		lineStart = next
+	}
+
+	if start >= 0 {
+		blocks = append(blocks, content[start:])
+	}
+	return blocks
+}
 
 // MakeInterfaceFromM3U :
 func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
@@ -180,8 +212,7 @@ func MakeInterfaceFromM3U(byteStream []byte) (allChannels []any, err error) {
 	}
 
 	if strings.Contains(content, "#EXTM3U") {
-		var channelBlocks = strings.Split(content, "#EXTINF")
-		channelBlocks = slices.Delete(channelBlocks, 0, 1)
+		var channelBlocks = splitChannelBlocks(content)
 
 		var lastExtGrp string
 
