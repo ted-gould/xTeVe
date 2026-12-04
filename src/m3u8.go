@@ -124,8 +124,7 @@ func ParseM3U8(stream *ThisStream) (err error) {
 
 	// Optimization: Avoid formatting debug string unless debug level is sufficient
 	if System.Flag.Debug >= 3 {
-		var debug = fmt.Sprintf(`M3U8 Playlist:`+"\n"+`%s`, stream.Body)
-		showDebug(debug, 3)
+		showDebug(summarizeM3U8(stream.Body), 3)
 	}
 
 	if strings.Contains(stream.Body, "#EXTM3U") {
