@@ -149,7 +149,7 @@ func extractGZIP(gzipBody []byte, fileSource string) (body []byte, err error) {
 		return
 	}
 
-	showInfo("Extract gzip:" + fileSource)
+	showInfo("Extract gzip:" + redactSource(fileSource))
 
 	// Security: limit the decompressed size to prevent gzip bombs from an
 	// untrusted provider exhausting memory.

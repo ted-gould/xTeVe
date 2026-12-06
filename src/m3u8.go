@@ -31,6 +31,10 @@ func getM3U8Bandwidth(line string) int {
 // It is a variable only so tests can shorten it.
 var maxHLSSegmentDuration = 60.0
 
+// hlsPlaylistPollInterval is the step of the wait loop at the end of ParseM3U8
+// that paces live playlist reloads. It is a variable only so tests can shorten it.
+var hlsPlaylistPollInterval = 100 * time.Millisecond
+
 // parseSegmentDuration parses an #EXTINF duration value. NaN, infinite and
 // negative values are rejected; finite values above maxHLSSegmentDuration
 // are clamped to it.
@@ -258,7 +262,7 @@ func ParseM3U8(stream *ThisStream) (err error) {
 
 		for i := 0.0; i < sleep*1000; i = i + 100 {
 			_ = i
-			time.Sleep(time.Duration(100) * time.Millisecond)
+			time.Sleep(hlsPlaylistPollInterval)
 
 			if _, err := bufferVFS.Stat(stream.Folder); fsIsNotExistErr(err) {
 				break

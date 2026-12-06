@@ -811,6 +811,10 @@ var maxPlaylistDownloadSize int64 = 33554432
 // to stream an unbounded body into a single segment.
 var maxSegmentDownloadSize int64 = 67108864
 
+// hlsSegmentRetryDelay is the pause between attempts to download an HLS
+// segment. It is a variable only so tests can shorten it.
+var hlsSegmentRetryDelay = time.Second
+
 // readLimitedSegment reads an HLS segment body, failing if it exceeds
 // maxSegmentDownloadSize.
 func readLimitedSegment(r io.Reader) ([]byte, error) {
@@ -910,7 +914,7 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 						segResp.Body.Close()
 					}
 					err = reqErr
-					time.Sleep(time.Duration(1) * time.Second) // Wait before retry
+					time.Sleep(hlsSegmentRetryDelay) // Wait before retry
 					continue
 				}
 
@@ -920,7 +924,7 @@ func (stream *ThisStream) handleHLSStream(ctx context.Context, resp *http.Respon
 				if err == nil {
 					break // Success, exit retry loop
 				}
-				time.Sleep(time.Duration(1) * time.Second) // Wait before retry
+				time.Sleep(hlsSegmentRetryDelay) // Wait before retry
 			}
 
 			if err != nil {

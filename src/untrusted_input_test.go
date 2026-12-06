@@ -78,6 +78,8 @@ func TestContentDispositionFilename(t *testing.T) {
 		`attachment; filename="../../etc/x.m3u"`: "x.m3u",
 		`attachment; filename="..\\..\\x.m3u"`:   "x.m3u",
 		`attachment; filename=".."`:              "",
+		"attachment; filename=\"\x00\"":          "", // found by FuzzContentDispositionFilename
+		"attachment; filename=\"a\x1bb.m3u\"":    "",
 	}
 	for in, want := range tests {
 		if got := contentDispositionFilename(in); got != want {
@@ -102,6 +104,38 @@ func TestDownloadFileFromServer_BadContentDisposition(t *testing.T) {
 	}
 	if name != "playlist.m3u" || string(body) != "#EXTM3U\n" {
 		t.Errorf("got name %q body %q", name, body)
+	}
+}
+
+// Provider URLs carry credentials and getProviderData logs the returned
+// error, so no error from downloadFileFromServer may contain them.
+func TestDownloadFileFromServer_ErrorsRedactURL(t *testing.T) {
+	os.Setenv("XTEVE_ALLOW_LOOPBACK", "true")
+	t.Cleanup(func() { os.Unsetenv("XTEVE_ALLOW_LOOPBACK") })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/broken" {
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte("short"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+
+	for _, raw := range []string{
+		"http://user:hunter2@" + host + "/list.m3u?password=hunter2",
+		"http://user:hunter2@" + host + "/broken?password=hunter2",
+		"http://user:hunter2@127.0.0.1:1/list.m3u?password=hunter2",
+		"http://user:hunter2@%zz/list.m3u?password=hunter2",
+	} {
+		_, _, err := downloadFileFromServer(t.Context(), raw)
+		if err == nil {
+			t.Errorf("%s: expected an error", redactURL(raw))
+		} else if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("error leaks the credentials: %v", err)
+		}
 	}
 }
 

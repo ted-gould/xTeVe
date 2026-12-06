@@ -56,6 +56,21 @@ lint: generate
 	$(GO) install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 	$(GOBIN_DIR)/golangci-lint run
 
+# Fuzz every target for FUZZTIME each; go test fuzzes one target per run.
+# Entries are package:FuzzTarget.
+FUZZTIME ?= 60s
+FUZZ_TARGETS = \
+	./src:FuzzParseM3U8 ./src:FuzzParseSegmentDuration ./src:FuzzGetM3U8Bandwidth \
+	./src:FuzzRedactURL ./src:FuzzSummarizeM3U8 ./src:FuzzContentDispositionFilename \
+	./src:FuzzSanitizeM3UValue ./src:FuzzExtractGZIP ./src:FuzzBlockedIPReason \
+	./src:FuzzDownloadFileFromServer ./src:FuzzHandleHLSStream ./src:FuzzHandleTSStream \
+	./src/mpegts:FuzzParser ./src/mpegts:FuzzExtractPCR \
+	./src/internal/imgcache:FuzzImageExt ./src/internal/imgcache:FuzzDownload \
+	./src/internal/m3u-parser:FuzzMakeInterfaceFromM3U ./src/internal/m3u-parser:FuzzSplitChannelBlocks
+
+fuzz: $(JS_DIR) $(VIDEO_TARGET) generate
+	$(foreach t,$(FUZZ_TARGETS),$(GO) test $(word 1,$(subst :, ,$(t))) -run '^$$' -fuzz '^$(word 2,$(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 10s &&) true
+
 e2e-test: build
 	@echo "--- Running E2E tests ---"
 	$(GO) run cmd/ci-test/main.go
@@ -104,4 +119,4 @@ clean:
 	@rm -f $(VIDEO_TARGET)
 	@rm -rf $(JS_DIR)
 
-.PHONY: all build test lint e2e-test gofmt-check prettier-check format-check snap clean
+.PHONY: all build test lint fuzz e2e-test gofmt-check prettier-check format-check snap clean
