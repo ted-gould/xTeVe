@@ -68,8 +68,18 @@ FUZZ_TARGETS = \
 	./src/internal/imgcache:FuzzImageExt ./src/internal/imgcache:FuzzDownload \
 	./src/internal/m3u-parser:FuzzMakeInterfaceFromM3U ./src/internal/m3u-parser:FuzzSplitChannelBlocks
 
+fuzz_pkg = $(word 1,$(subst :, ,$(1)))
+fuzz_name = $(word 2,$(subst :, ,$(1)))
+
+# Every target runs even if an earlier one fails; failures are listed at the
+# end. The generated corpus lives in $(go env GOCACHE)/fuzz and is reused by
+# later runs (CI caches that folder).
 fuzz: $(JS_DIR) $(VIDEO_TARGET) generate
-	$(foreach t,$(FUZZ_TARGETS),$(GO) test $(word 1,$(subst :, ,$(t))) -run '^$$' -fuzz '^$(word 2,$(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 10s &&) true
+	@failed=""; \
+	$(foreach t,$(FUZZ_TARGETS),echo "--- Fuzzing $(call fuzz_name,$(t)) for $(FUZZTIME) ---"; \
+		$(GO) test $(call fuzz_pkg,$(t)) -run '^$$' -fuzz '^$(call fuzz_name,$(t))$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 10s \
+		|| failed="$$failed $(call fuzz_name,$(t))";) \
+	if [ -n "$$failed" ]; then echo "--- Fuzz failures:$$failed ---"; exit 1; fi
 
 e2e-test: build
 	@echo "--- Running E2E tests ---"

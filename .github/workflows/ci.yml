@@ -186,6 +186,58 @@ jobs:
       - name: Run timestamp test
         run: make timestamp-test
 
+  fuzz:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.0'
+          # The fuzz corpus lives inside GOCACHE and is cached by the steps
+          # below; setup-go's own cache would restore a stale copy of it.
+          cache: false
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make ffmpeg
+          npm install
+      - name: Locate fuzz cache
+        id: fuzzcache
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      # Cache entries are immutable, so every run saves under a new key and
+      # restores the newest one: the corpus keeps growing across runs.
+      - name: Restore fuzz corpus
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.fuzzcache.outputs.dir }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-
+      # 18 targets x 30s is about 10 minutes of fuzzing.
+      - name: Fuzz
+        run: make fuzz FUZZTIME=30s
+      - name: Save fuzz corpus
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.fuzzcache.outputs.dir }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+      # A failing input is written to testdata/fuzz/; commit it with the fix
+      # so it becomes a regression test.
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures
+          path: '**/testdata/fuzz/**'
+          if-no-files-found: ignore
+
   format:
     runs-on: ubuntu-latest
     steps:
