@@ -56,6 +56,31 @@ lint: generate
 	$(GO) install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 	$(GOBIN_DIR)/golangci-lint run
 
+# Fuzz every target for FUZZTIME each; go test fuzzes one target per run.
+# Entries are package:FuzzTarget.
+FUZZTIME ?= 60s
+FUZZ_TARGETS = \
+	./src:FuzzParseM3U8 ./src:FuzzParseSegmentDuration ./src:FuzzGetM3U8Bandwidth \
+	./src:FuzzRedactURL ./src:FuzzSummarizeM3U8 ./src:FuzzContentDispositionFilename \
+	./src:FuzzSanitizeM3UValue ./src:FuzzExtractGZIP ./src:FuzzBlockedIPReason \
+	./src:FuzzDownloadFileFromServer ./src:FuzzHandleHLSStream ./src:FuzzHandleTSStream \
+	./src/mpegts:FuzzParser ./src/mpegts:FuzzExtractPCR \
+	./src/internal/imgcache:FuzzImageExt ./src/internal/imgcache:FuzzDownload \
+	./src/internal/m3u-parser:FuzzMakeInterfaceFromM3U ./src/internal/m3u-parser:FuzzSplitChannelBlocks
+
+fuzz_pkg = $(word 1,$(subst :, ,$(1)))
+fuzz_name = $(word 2,$(subst :, ,$(1)))
+
+# Every target runs even if an earlier one fails; failures are listed at the
+# end. The generated corpus lives in $(go env GOCACHE)/fuzz and is reused by
+# later runs (CI caches that folder).
+fuzz: $(JS_DIR) $(VIDEO_TARGET) generate
+	@failed=""; \
+	$(foreach t,$(FUZZ_TARGETS),echo "--- Fuzzing $(call fuzz_name,$(t)) for $(FUZZTIME) ---"; \
+		$(GO) test $(call fuzz_pkg,$(t)) -run '^$$' -fuzz '^$(call fuzz_name,$(t))$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 10s \
+		|| failed="$$failed $(call fuzz_name,$(t))";) \
+	if [ -n "$$failed" ]; then echo "--- Fuzz failures:$$failed ---"; exit 1; fi
+
 e2e-test: build
 	@echo "--- Running E2E tests ---"
 	$(GO) run cmd/ci-test/main.go
@@ -104,4 +129,4 @@ clean:
 	@rm -f $(VIDEO_TARGET)
 	@rm -rf $(JS_DIR)
 
-.PHONY: all build test lint e2e-test gofmt-check prettier-check format-check snap clean
+.PHONY: all build test lint fuzz e2e-test gofmt-check prettier-check format-check snap clean

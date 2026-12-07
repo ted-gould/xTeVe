@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	m3u "xteve/src/internal/m3u-parser"
 )
@@ -79,7 +80,7 @@ func getProviderData(ctx context.Context, fileType, fileID string) (err error) {
 		}
 
 		// Check Data
-		showInfo("Check File:" + fileSource)
+		showInfo("Check File:" + redactSource(fileSource))
 		switch fileType {
 		case "m3u":
 			_, err = m3u.MakeInterfaceFromM3U(body)
@@ -155,7 +156,7 @@ func getProviderData(ctx context.Context, fileType, fileID string) (err error) {
 		default:
 			if strings.Contains(fileSource, "http://") || strings.Contains(fileSource, "https://") {
 				// Load from the Remote Server
-				showInfo("Download:" + fileSource)
+				showInfo("Download:" + redactURL(fileSource))
 				serverFileName, body, err = downloadFileFromServer(ctx, fileSource)
 			} else {
 				// Load a local File
@@ -172,7 +173,7 @@ func getProviderData(ctx context.Context, fileType, fileID string) (err error) {
 		if err == nil {
 			err = saveDateFromProvider(fileSource, serverFileName, dataID, body)
 			if err == nil {
-				showInfo("Save File:" + fileSource + " [ID: " + dataID + "]")
+				showInfo("Save File:" + redactSource(fileSource) + " [ID: " + dataID + "]")
 			}
 		}
 
@@ -244,8 +245,12 @@ func getProviderData(ctx context.Context, fileType, fileID string) (err error) {
 var maxProviderDownloadSize int64 = 536870912
 
 func downloadFileFromServer(ctx context.Context, providerURL string) (filename string, body []byte, err error) {
+	// Provider URLs routinely carry credentials (userinfo or query tokens), and
+	// callers log the returned error, so every error that can embed the URL is
+	// redacted.
 	_, err = url.ParseRequestURI(providerURL)
 	if err != nil {
+		err = redactError(err)
 		return
 	}
 
@@ -254,6 +259,7 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 	// other hosts are still checked.
 	req, err := http.NewRequestWithContext(withTrustedURL(ctx, providerURL), "GET", providerURL, nil)
 	if err != nil {
+		err = redactError(err)
 		return
 	}
 
@@ -262,12 +268,13 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 	client := NewHTTPClient()
 	resp, err := client.Do(req)
 	if err != nil {
+		err = redactError(err)
 		return
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		err = fmt.Errorf("%d: %s "+http.StatusText(resp.StatusCode), resp.StatusCode, providerURL)
+		err = fmt.Errorf("%d: %s %s", resp.StatusCode, redactURL(providerURL), http.StatusText(resp.StatusCode))
 		return
 	}
 
@@ -305,6 +312,15 @@ func downloadFileFromServer(ctx context.Context, providerURL string) (filename s
 	return
 }
 
+// redactSource prepares a provider file source for logging: URLs go through
+// redactURL, local file paths are kept as they are.
+func redactSource(source string) string {
+	if strings.Contains(source, "://") {
+		return redactURL(source)
+	}
+	return source
+}
+
 // contentDispositionFilename returns the sanitized filename from a
 // Content-Disposition header, or "" if none can be extracted.
 func contentDispositionFilename(header string) string {
@@ -319,6 +335,11 @@ func contentDispositionFilename(header string) string {
 	// Normalise both separator styles before taking the base name.
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
 	if name == "." || name == "/" || name == ".." {
+		return ""
+	}
+	// Control characters (NUL, CR/LF, ...) have no place in a file name and
+	// would let the server inject lines into the log, where the name is shown.
+	if strings.ContainsFunc(name, unicode.IsControl) {
 		return ""
 	}
 	return name
