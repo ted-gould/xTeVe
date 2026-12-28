@@ -26,6 +26,7 @@ func TestRedactURL(t *testing.T) {
 		{"empty", "", ""},
 		{"malformed query escape", "http://example.com/a?tok%zz=SECRET", "http://example.com/a?tok%zz=REDACTED"},
 		{"relative path", "/seg1.ts?token=SECRET", "/seg1.ts?token=REDACTED"},
+		{"empty authority path", "//@//u:p@evil/x?k=SECRET", "/.//u:p@evil/x?k=REDACTED"},
 	}
 
 	for _, tt := range tests {
