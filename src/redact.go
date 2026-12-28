@@ -32,6 +32,16 @@ func redactURL(rawURL string) string {
 	u.RawQuery = redactQuery(u.RawQuery)
 	u.ForceQuery = false
 
+	// "//@//x" parses as an empty authority with path "//x". Once the
+	// userinfo is dropped, String() would emit the path bare, and "//x"
+	// reads back as an authority, so "//@//user:pass@h" would be logged as
+	// "//user:pass@h". Keep the path unambiguous the way net/url does for
+	// a colon in the first segment.
+	if u.Scheme == "" && u.Host == "" && strings.HasPrefix(u.Path, "//") {
+		u.Path = "/." + u.Path
+		u.RawPath = ""
+	}
+
 	return u.String()
 }
 
